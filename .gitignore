@@ -18,4 +18,7 @@ node_modules/
 test-results/
 playwright-report/
 *.tsbuildinfo
+# Benchmark login tokens and JFR recordings; bench/results summaries are kept as evidence.
+bench/.tokens/
+*.jfr
 # Keep .vscode and .mvn/wrapper: these contain portable project configuration.
