@@ -58,7 +58,7 @@ def main():
 
     try:
         first = login(base, 1)
-    except ApiError as error:
+    except (ApiError, OSError) as error:
         raise SystemExit(f'First login failed ({error}).\nIs bench/run-app.sh running on {args.base_url}, '
                          'and has benchctl.py seed been run? The dev app does not know benchmark accounts.')
     tokens = [None] * args.users

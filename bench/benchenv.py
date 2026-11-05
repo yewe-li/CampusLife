@@ -30,6 +30,12 @@ def bench_vouchers(column='voucher_id'):
     return f'({column} = 1001 OR {column} BETWEEN 2001 AND 2050)'
 
 
+def find_round(label):
+    """Result directory of a round, whichever UTC date it ran on."""
+    matches = sorted(RESULTS.glob(f'*/{label}'))
+    return matches[0] if matches else None
+
+
 def phone(n):
     """Phone of benchmark account n (1-based), matching bench/sql/seed.sql."""
     return f'170{n:08d}'

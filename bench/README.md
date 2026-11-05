@@ -19,6 +19,8 @@
 | `run-app.sh` | 用压测配置启动打包好的 jar；可调 `POOL_SIZE`、`HEAP`、`JFR`，额外参数原样传给 Spring |
 | `benchctl.py` | `setup` 建库授权 · `seed` 造数 · `reset` 每轮重置 · `verify` 正确性核对 · `status` · `clear-sessions` |
 | `prepare_tokens.py` | 通过真实接口登录账号 1..N，按顺序保存 token |
+| `run_matrix.py` | 无人值守跑一组实验：按连接池大小启停应用，每个速率单独一轮，自动重置、预热、采样、核对；中断后重跑会跳过已完成的轮次 |
+| `report.py` | 把各轮结果汇总成 Markdown 表格，给出每组的最大达标速率，并提醒不可比的情况 |
 | `collect.py` | 包住一轮压测命令：前后抓 MySQL 计数器差值和最慢 SQL，压测期间每秒采样，记录环境信息 |
 | `sql/seed.sql`、`sql/reset.sql` | 造数和重置用的 SQL |
 
@@ -27,35 +29,56 @@
 ## 一次性准备
 
 ```sh
+python3 -B scripts/local-services.py start      # 确认 MySQL 和 Redis 在运行
 ./mvnw -B -ntp package                          # 生成 target/campuslife-1.0.0.jar
 python3 -B bench/benchctl.py setup              # 建 campuslife_bench 并授权给 DB_USER
 sh bench/run-app.sh                             # 第一次启动时 Flyway 建表，并写入演示数据
 python3 -B bench/benchctl.py seed --users 150000
 python3 -B bench/prepare_tokens.py --users 150000
+# 拿到 token 后按 Ctrl-C 停掉应用：run_matrix.py 会自己启动应用
 ```
 
 另装 k6（Homebrew，或官方 release 的单文件二进制，记得校验 SHA256）。
 
-**为什么默认 15 万账号**：每个“用户 + 券”组合只能领一次，所以逐步加压的每个请求都要用一个新用户。按 100、200、400、800、1200、1600 rps 各跑 30 秒，大约需要 13 万个账号。
+**账号数量**：每个“用户 + 券”组合只能领一次，所以一轮里每个请求都要用一个新用户，每轮开始前领取记录会被清空，账号可以重复使用。一轮最多需要“速率 × 时长”个账号，1600 rps 跑 30 秒是 4.8 万；15 万账号留足了继续加压的余量。token 不够时 `run_matrix.py` 开跑前就会报错。
 
 **数据布局**：账号 n（从 1 开始）的 id 是 `100000 + n`，手机号是 `170` 加 8 位的 n。`tokens.json` 是一个数组，第 k 个元素（从 0 开始）属于账号 `k + 1`。热点券是 `1001`，分散券是 `2001` 到 `2050`，都挂在在线的 1 号店。
 
 **Redis 容量**：本机 Redis 设置了 `maxmemory 128mb` 和 `noeviction`。实测每个会话约 230 字节，15 万个会话约 34 MB。如果要大幅增加账号数，先估算内存：一旦写满，登录会返回 `AUTH_UNAVAILABLE`。会话有效期设成了 24 小时，过期后先执行 `clear-sessions`，再重新跑 `prepare_tokens.py`。
 
-## 每一轮
+## 跑实验
+
+**每个速率单独跑一轮**，不要在一次 k6 运行里逐档加压：否则 k6 的汇总只有整轮的 P99，MySQL 差值和最慢 SQL 也会把各档混在一起。
 
 ```sh
-python3 -B bench/benchctl.py reset --stock 1000       # S1 用 1000；逐步加压用 1000000
-# 等大约 30 秒，让 InnoDB 在后台清理完删除的行
-python3 -B bench/collect.py --label s1-pool16-r1 -- k6 run bench/k6/claim-spike.js
-python3 -B bench/benchctl.py verify --expect-claims 1000 \
-  --k6-summary bench/results/<日期>/s1-pool16-r1/k6-summary.json \
-  --out bench/results/<日期>/s1-pool16-r1/verify.json
+# S1 抢购瞬间：5 秒内涌入 5000 个请求，库存 1000，必须正好存下 1000 条记录
+python3 -B bench/run_matrix.py --name s1 --rates 1000 --duration 5 --stock 1000 --expect-claims 1000 \
+  --repeats 3 --env BENCH_MODE=hot -- k6 run bench/k6/claim-rate.js
+
+# S2a 单张热门券 / S2b 分散到 50 张券：先每档跑 1 次找拐点
+python3 -B bench/run_matrix.py --name s2a --rates 100,200,400,800,1200,1600 --stock 1000000 \
+  --env BENCH_MODE=hot -- k6 run bench/k6/claim-rate.js
+python3 -B bench/run_matrix.py --name s2b --rates 100,200,400,800,1200,1600 --stock 1000000 \
+  --env BENCH_MODE=spread -- k6 run bench/k6/claim-rate.js
+
+# 看结果
+python3 -B bench/report.py --name s2a --name s2b --out bench/results/s2-summary.md
+
+# 找到拐点后，换一个名字，只在拐点附近重复 3 次，并比较连接池大小
+python3 -B bench/run_matrix.py --name s2a.knee --rates 800,1200 --pools 8,16,32,64 --repeats 3 --stock 1000000 \
+  --env BENCH_MODE=hot -- k6 run bench/k6/claim-rate.js
 ```
 
-改连接池大小时，要停掉应用后重启，例如 `POOL_SIZE=32 sh bench/run-app.sh`。label 里写清楚变量，比如 `s2a-pool32-r2`。同一个 label 不能重复使用，避免覆盖已有结果。
+每轮的流程是：重置、预热（默认 100 rps 跑 30 秒，不采样）、再次重置、等待 InnoDB 清理（默认 30 秒）、采样压测、核对数据。所以每轮约 1.5 分钟，脚本开跑时会打印预计总时长。
 
-`collect.py` 不带 `--` 命令时会一直采样，直到按 Ctrl-C 或收到 `kill`，适合在另一个终端里手动跑 k6 的情况。
+- **重复方式**：多次重复是把所有速率整体跑几遍，而不是同一速率连跑几次，这样发热之类的缓慢变化不会全落在同一档上。
+- **中断后继续**：已完成的轮次会被跳过。按 Ctrl-C 中断后，要先删掉没跑完的那一轮目录，脚本会告诉你是哪个。
+- **核对失败会停**：`verify` 不通过时整个矩阵立刻停止，因为这组数字已经没有意义。
+- **k6 退出码**：99（阈值未通过）在超过拐点时是正常的，矩阵会继续；其他非零退出码会停止矩阵。
+- **`report.py`**：多轮取中位数；达标线默认是 P99 ≤ 200 ms 且错误和丢弃合计占比 ≤ 0.1%，可以用参数改，但要在跑之前定好。除了成功、售罄、重复领取之外的请求都算错误，所以计数器名字写错会立刻显示为大量错误。
+- **看 JFR**：加 `--jfr` 会为每次应用启动录一份 `.jfr`。JFR 本身有开销，专门用来找瓶颈，不要拿这种轮次的数字当结果。
+
+需要手动控制时也可以单独跑一轮：`benchctl.py reset`，然后 `collect.py --label <名字> -- k6 run ...`，再 `benchctl.py verify`。这时要自己用 `POOL_SIZE=32 sh bench/run-app.sh` 启动应用。这样的轮次没有 `round.json`，`report.py` 不会统计。`collect.py` 不带 `--` 命令时会一直采样，直到按 Ctrl-C 或收到 `kill`。
 
 ### 每轮产出（`bench/results/<UTC 日期>/<label>/`）
 
@@ -66,15 +89,28 @@ python3 -B bench/benchctl.py verify --expect-claims 1000 \
 | `samples.csv` | 每秒一行：Hikari 的 active、pending、超时数、最长获取连接时间，Tomcat 忙线程数，GC 累计时间，MySQL 正在运行的线程数和当前行锁等待数，以及各进程的 CPU 和内存 |
 | `k6-summary.json` | 由你的 k6 脚本写出（见下文） |
 | `verify.json` | `verify --out` 的输出 |
+| `round.json` | `run_matrix.py` 写入的本轮参数：场景名、连接池、速率、第几次重复、库存等 |
 
-日期按 UTC 计算，北京时间早上 8 点前跑的结果会落在前一天的目录里。结果文件都很小，可以作为证据提交；`.jfr` 文件和 `.tokens/` 不提交。
+日期按 UTC 计算，北京时间早上 8 点前跑的结果会落在前一天的目录里。结果文件都很小，可以作为证据提交；`.jfr`、应用日志和 `.tokens/` 不提交。
 
 ## k6 脚本约定
 
+这些工具还没有和真实的 k6 一起跑过（测试时用的是一个写出相同格式的临时脚本）。第一次跑时先用很小的矩阵确认，比如 `--rates 50 --duration 5 --warmup 0 --settle 0`，再看 `report.py` 的输出对不对。
+
 - 目标地址是 `http://127.0.0.1:18080`，请求头是 `Authorization: Bearer <token>`。
 - 用 `SharedArray` 读取 `bench/.tokens/tokens.json`。第 k 次请求用 `tokens[exec.scenario.iterationInTest]`，保证每个“用户 + 券”只出现一次。
-- `collect.py` 会把结果目录通过环境变量 `BENCH_OUT` 传给 k6。在 `handleSummary` 里把汇总写到 `${__ENV.BENCH_OUT}/k6-summary.json`。
-- 成功领券的计数器命名为 `claim_success`（`Counter` 类型），`verify --k6-summary` 会读它；用别的名字时加 `--k6-metric`。如果数据库里的记录数比 k6 统计的成功数多，`verify` 会报告 `committedWithoutClientSuccess`，意思是服务端已经提交，但客户端没收到成功响应。这是值得写进报告的现象，不算数据错误。反过来 k6 统计的比数据库多，就是错误。
+- 从环境变量读配置：`__ENV.BENCH_RATE`（每秒请求数）、`__ENV.BENCH_DURATION_S`（秒）、`__ENV.BENCH_PHASE`（`warmup` 或 `measure`），以及自己用 `--env` 传入的变量，比如 `BENCH_MODE`。预热和正式压测跑的是同一个脚本。
+- 在 `handleSummary` 里把汇总写到 `${__ENV.BENCH_OUT}/k6-summary.json`，并在 `options` 里设置 `summaryTrendStats`，要包含 `med`、`p(95)`、`p(99)`，否则 `report.py` 算不出是否达标。
+- 按响应体的 `code` 字段累加这些 `Counter`：
+
+| 计数器 | 响应 `code` | 是否必需 |
+| --- | --- | --- |
+| `claim_success` | `OK` | 必需，`verify` 用它和数据库比对（用别的名字时加 `--k6-metric`） |
+| `claim_sold_out` | `SOLD_OUT` | 有售罄场景时必需 |
+| `claim_already_claimed` | `ALREADY_CLAIMED` | 有重复领取场景时必需 |
+
+- 可选的 `Trend`：`claim_latency_success` 和 `claim_latency_sold_out`。有的话 `report.py` 会多列出成功和售罄各自的 P99，S1 判断 H5 时要用。
+- 如果数据库里的记录数比 k6 统计的成功数多，`verify` 会报告 `committedWithoutClientSuccess`，意思是服务端已经提交，但客户端没收到成功响应。这是值得写进报告的现象，不算数据错误。反过来 k6 统计的比数据库多，就是错误。
 
 ## 读结果时要注意
 
@@ -95,6 +131,6 @@ python3 -B bench/benchctl.py clear-sessions       # 删除 Redis DB 2 里的压�
 
 ## 需要自己写的部分
 
-- `bench/k6/` 下的场景脚本：S1 抢购瞬间、S2a 单张热门券逐步加压、S2b 分散到 50 张券、S0 读接口
+- `bench/k6/claim-rate.js`：按上面的约定发领券请求，用 `BENCH_MODE` 区分单张热门券和分散到 50 张券；读接口基线 S0 可以另写一个脚本
 - 压测前写下的 H1 到 H5 预测和达标线
 - `docs/benchmark.md`：环境、方法、结果表、瓶颈证据、正确性核对、局限

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record one benchmark round into bench/results/<UTC date>/<label>/.
 
-  python3 -B bench/collect.py --label s2a-pool16-r1 -- k6 run bench/k6/claim-steps.js
+  python3 -B bench/collect.py --label s2a-pool16-r1 -- k6 run bench/k6/claim-rate.js
 
 Before the command: MySQL counters and a cleared statement digest table. While it runs: one sample
 per interval of pool, Tomcat, CPU and lock metrics. Afterwards: counter deltas, the slowest
