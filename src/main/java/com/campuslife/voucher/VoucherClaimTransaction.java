@@ -1,19 +1,21 @@
 package com.campuslife.voucher;
 
 import com.campuslife.common.BusinessException;
+import com.campuslife.common.UtcClock;
 import com.campuslife.voucher.VoucherModels.Claim;
 import com.campuslife.voucher.VoucherModels.Offer;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** This separate bean ensures a failed insert is rolled back before the caller maps its error. */
+/**
+ * 独立事务 Bean 确保 Spring AOP 代理边界生效：
+ * 插入领取记录失败时能完整回滚库存，由外层 VoucherService 在回滚后区分重复领取与系统异常。
+ */
 @Service
 public class VoucherClaimTransaction {
     private final VoucherMapper mapper;
@@ -34,8 +36,7 @@ public class VoucherClaimTransaction {
             throw new BusinessException(HttpStatus.NOT_FOUND, "SHOP_NOT_FOUND", "店铺不存在或已下线");
         }
 
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
-                .truncatedTo(ChronoUnit.MICROS);
+        LocalDateTime now = UtcClock.nowMicros(clock);
         if (offer.status() != 1 || now.isBefore(offer.claimStart()) || !now.isBefore(offer.claimEnd())
                 || !now.isBefore(offer.useEnd())) {
             throw new BusinessException(HttpStatus.CONFLICT, "VOUCHER_NOT_ACTIVE", "优惠券不在可领取时间内");
@@ -44,8 +45,7 @@ public class VoucherClaimTransaction {
             throw alreadyClaimed();
         }
         if (mapper.decrementStock(voucherId) != 1) {
-            // The stock update may have waited for this user's concurrent successful claim.
-            // READ_COMMITTED makes this query see that committed record, including the last coupon.
+            // READ_COMMITTED 下，若并发等待期间本人另一请求刚好提交成功，此处能读到已提交记录而非误报售罄
             if (mapper.countClaim(userId, voucherId) > 0) {
                 throw alreadyClaimed();
             }

@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -187,6 +188,64 @@ class VoucherIT extends IntegrationSupport {
         assertEquals(401, http.postForEntity("/api/vouchers/1/claims", HttpEntity.EMPTY, JsonNode.class).getStatusCode().value());
         assertEquals(400, http.exchange("/api/me/vouchers?size=101", HttpMethod.GET,
                 new HttpEntity<>(auth(firstToken)), JsonNode.class).getStatusCode().value());
+    }
+
+    @Test
+    @Timeout(60)
+    void expiredUnredeemedVoucherDisplaysAsExpiredInMyVouchers() {
+        String token = login("13800000001");
+        JsonNode claim = successfulClaim(token, 1);
+        jdbc.update("UPDATE voucher_orders SET expires_at='2020-01-01 00:00:00' WHERE id=?",
+                claim.path("id").asText());
+
+        JsonNode items = mine(token, "").path("items");
+        assertEquals(1, items.size());
+        assertEquals("EXPIRED", items.get(0).path("status").asText());
+        assertEquals("ISSUED", jdbc.queryForObject("SELECT status FROM voucher_orders WHERE id=?",
+                String.class, claim.path("id").asText()));
+    }
+
+    @Test
+    @Timeout(60)
+    void merchantCanCreateOfferForOwnShopAndRejectsUnauthorizedOrInvalidOffers() {
+        String student = login("13800000001");
+        String eastMerchant = login("13900000001");
+        String westMerchant = login("13900000002");
+        Map<String, Object> validOffer = Map.of(
+                "title", "晚自习续杯立减3元",
+                "discountAmount", 300,
+                "minSpend", 1200,
+                "claimStart", "2026-01-01T00:00:00",
+                "claimEnd", "2036-01-01T00:00:00",
+                "useEnd", "2036-02-01T00:00:00",
+                "initialStock", 15
+        );
+
+        assertEquals(403, http.postForEntity("/api/merchant/shops/1/vouchers",
+                new HttpEntity<>(validOffer, auth(student)), JsonNode.class).getStatusCode().value());
+        assertEquals(403, http.postForEntity("/api/merchant/shops/1/vouchers",
+                new HttpEntity<>(validOffer, auth(westMerchant)), JsonNode.class).getStatusCode().value());
+        assertEquals(400, http.postForEntity("/api/merchant/shops/1/vouchers",
+                new HttpEntity<>(Map.of(
+                        "title", "金额倒挂",
+                        "discountAmount", 500,
+                        "minSpend", 300,
+                        "claimStart", "2026-01-01T00:00:00",
+                        "claimEnd", "2036-01-01T00:00:00",
+                        "useEnd", "2036-02-01T00:00:00",
+                        "initialStock", 10
+                ), auth(eastMerchant)), JsonNode.class).getStatusCode().value());
+
+        ResponseEntity<JsonNode> created = http.postForEntity("/api/merchant/shops/1/vouchers",
+                new HttpEntity<>(validOffer, auth(eastMerchant)), JsonNode.class);
+        assertEquals(200, created.getStatusCode().value());
+        long createdId = body(created).path("data").path("id").asLong();
+        assertTrue(createdId > 0);
+        assertEquals(15, stock(createdId));
+
+        JsonNode claimed = successfulClaim(student, createdId);
+        assertEquals(createdId, claimed.path("voucherId").asLong());
+        assertEquals(14, stock(createdId));
     }
 
     private List<ResponseEntity<JsonNode>> concurrentClaims(List<String> tokens, int concurrency) throws Exception {

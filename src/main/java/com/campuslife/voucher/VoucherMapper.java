@@ -2,6 +2,7 @@ package com.campuslife.voucher;
 
 import com.campuslife.voucher.VoucherModels.Claim;
 import com.campuslife.voucher.VoucherModels.MyVoucher;
+import com.campuslife.voucher.VoucherModels.NewOffer;
 import com.campuslife.voucher.VoucherModels.Offer;
 import com.campuslife.voucher.VoucherModels.PublicVoucher;
 import com.campuslife.voucher.VoucherModels.RedemptionRow;
@@ -10,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -18,6 +20,19 @@ import org.apache.ibatis.annotations.Update;
 public interface VoucherMapper {
     @Select("SELECT COUNT(*) FROM shops WHERE id = #{shopId} AND status = 1")
     int countOnlineShop(@Param("shopId") long shopId);
+
+    @Select("SELECT merchant_id FROM shops WHERE id = #{shopId}")
+    Long findShopOwner(@Param("shopId") long shopId);
+
+    @Insert("""
+            INSERT INTO vouchers(shop_id, title, discount_amount, min_spend, claim_start, claim_end, use_end, status)
+            VALUES (#{shopId}, #{title}, #{discountAmount}, #{minSpend}, #{claimStart}, #{claimEnd}, #{useEnd}, 1)
+            """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insertOffer(NewOffer offer);
+
+    @Insert("INSERT INTO voucher_stock(voucher_id, stock, initial_stock) VALUES (#{voucherId}, #{stock}, #{stock})")
+    int insertStock(@Param("voucherId") long voucherId, @Param("stock") int stock);
 
     @Select("""
             SELECT v.id, v.shop_id, v.title, v.discount_amount, v.min_spend,
@@ -48,23 +63,17 @@ public interface VoucherMapper {
             """)
     List<PublicVoucher> findPublicVouchers(@Param("shopId") long shopId,
                                           @Param("now") LocalDateTime now,
-                                          @Param("offset") long offset, @Param("size") int size);
+                                          @Param("offset") long offset,
+                                          @Param("size") int size);
 
-    @Select("""
-            SELECT COUNT(*) FROM voucher_orders
-            WHERE user_id = #{userId} AND voucher_id = #{voucherId}
-            """)
+    @Select("SELECT COUNT(*) FROM voucher_orders WHERE user_id = #{userId} AND voucher_id = #{voucherId}")
     int countClaim(@Param("userId") long userId, @Param("voucherId") long voucherId);
 
-    @Update("""
-            UPDATE voucher_stock SET stock = stock - 1
-            WHERE voucher_id = #{voucherId} AND stock > 0
-            """)
+    @Update("UPDATE voucher_stock SET stock = stock - 1 WHERE voucher_id = #{voucherId} AND stock > 0")
     int decrementStock(@Param("voucherId") long voucherId);
 
     @Insert("""
-            INSERT INTO voucher_orders
-                (id, user_id, voucher_id, redeem_code, expires_at, status, created_at)
+            INSERT INTO voucher_orders(id, user_id, voucher_id, redeem_code, expires_at, status, created_at)
             VALUES (#{claim.id}, #{userId}, #{claim.voucherId}, #{claim.redeemCode},
                     #{claim.expiresAt}, #{claim.status}, #{claim.createdAt})
             """)
@@ -83,14 +92,11 @@ public interface VoucherMapper {
             ORDER BY vo.created_at DESC, vo.id DESC
             LIMIT #{size} OFFSET #{offset}
             """)
-    List<MyVoucher> findMyVouchers(@Param("userId") long userId, @Param("offset") long offset,
-                                  @Param("size") int size);
+    List<MyVoucher> findMyVouchers(@Param("userId") long userId,
+                                   @Param("offset") long offset,
+                                   @Param("size") int size);
 
-    @Select("""
-            SELECT id, voucher_id, expires_at, status
-            FROM voucher_orders WHERE redeem_code = #{redeemCode}
-            FOR UPDATE
-            """)
+    @Select("SELECT id, voucher_id, expires_at, status FROM voucher_orders WHERE redeem_code = #{redeemCode} FOR UPDATE")
     RedemptionRow lockForRedemption(@Param("redeemCode") String redeemCode);
 
     @Select("""
@@ -107,6 +113,7 @@ public interface VoucherMapper {
               AND EXISTS (SELECT 1 FROM vouchers v JOIN shops s ON s.id = v.shop_id
                           WHERE v.id = vo.voucher_id AND s.merchant_id = #{merchantId})
             """)
-    int redeem(@Param("id") String id, @Param("merchantId") long merchantId,
+    int redeem(@Param("id") String id,
+               @Param("merchantId") long merchantId,
                @Param("now") LocalDateTime now);
 }

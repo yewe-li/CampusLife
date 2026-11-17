@@ -34,11 +34,11 @@ public class AuthController {
 
     @GetMapping("/me")
     @SecurityRequirement(name = "bearerAuth")
-    public ApiResponse<UserPrincipal> me(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return ApiResponse.ok(auth.requireUser(authorization));
+    public ApiResponse<UserPrincipal> me(@CurrentUser UserPrincipal user) {
+        return ApiResponse.ok(user);
     }
 
+    /** 幂等退出：即使会话已过期或被删除，删除操作也返回成功。 */
     @PostMapping("/logout")
     @SecurityRequirement(name = "bearerAuth")
     public ApiResponse<Void> logout(

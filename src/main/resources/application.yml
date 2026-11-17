@@ -40,7 +40,7 @@ mybatis:
     arg-name-based-constructor-auto-mapping: true
 management:
   server:
-    address: 127.0.0.1
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
     port: ${MANAGEMENT_PORT:8081}
   endpoints:
     web:

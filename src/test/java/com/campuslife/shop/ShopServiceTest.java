@@ -17,6 +17,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -153,6 +159,34 @@ class ShopServiceTest {
                 .forEach(callback -> callback.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
 
         verifyNoInteractions(cache);
+    }
+
+    @Test
+    void concurrentCacheMissesCoalesceIntoSingleDatabaseRead() throws Exception {
+        when(cache.lookup(1L)).thenReturn(new ShopCache.Lookup(false, true, null));
+        CountDownLatch enteredDb = new CountDownLatch(1);
+        CountDownLatch releaseDb = new CountDownLatch(1);
+        when(mapper.findOnline(1L)).thenAnswer(inv -> {
+            enteredDb.countDown();
+            releaseDb.await(5, TimeUnit.SECONDS);
+            return shop();
+        });
+
+        try (var pool = Executors.newFixedThreadPool(8)) {
+            List<Future<ShopView>> futures = new ArrayList<>();
+            futures.add(pool.submit(() -> service.detail(1L)));
+            enteredDb.await(5, TimeUnit.SECONDS);
+            for (int i = 1; i < 8; i++) {
+                futures.add(pool.submit(() -> service.detail(1L)));
+            }
+            Thread.sleep(50);
+            releaseDb.countDown();
+            for (Future<ShopView> future : futures) {
+                assertEquals("咖啡店", future.get(5, TimeUnit.SECONDS).name());
+            }
+        }
+        verify(mapper).findOnline(1L);
+        verify(cache).store(eq(1L), any(ShopView.class));
     }
 
     private static ShopRow shop() {

@@ -3,14 +3,6 @@ package com.campuslife.auth;
 import com.campuslife.common.BusinessException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.env.Environment;
-import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -23,17 +15,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
 
+/** 基于 Redis 的验证码签发、一次性原子消费与服务端会话管理。 */
 @Service
 public class AuthService {
-    private static final Pattern PHONE = Pattern.compile("1[0-9]{10}");
-    private static final Pattern CODE = Pattern.compile("[0-9]{6}");
-    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final Pattern TOKEN_FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final Set<String> VALID_ROLES = Set.of("USER", "MERCHANT");
+    private static final Set<String> DEMO_PROFILES = Set.of("dev", "test");
     private static final int MAX_CODE_ATTEMPTS = 5;
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Set<String> DEMO_PROFILES = Set.of("dev", "test");
 
-    // Both keys use the same hash tag so the operation remains atomic on Redis Cluster.
+    // 同一手机号的验证码和冷却 key 使用相同 hash tag，确保在 Redis Cluster 下也能原子执行
     private static final DefaultRedisScript<Long> ISSUE_CODE = new DefaultRedisScript<>("""
             if redis.call('EXISTS', KEYS[2]) == 1 then
                 return 0
@@ -46,8 +45,7 @@ public class AuthService {
             return 1
             """, Long.class);
 
-    // Compare and delete in one operation: concurrent requests cannot consume one OTP twice.
-    // Wrong attempts keep the original expiry; the fifth wrong attempt destroys the OTP.
+    // 校验摘要、累加失败次数并在成功时立即删除，防止同一验证码被并发重复消费
     private static final DefaultRedisScript<Long> CONSUME_CODE = new DefaultRedisScript<>("""
             local expected = redis.call('HGET', KEYS[1], 'digest')
             if not expected then
@@ -57,8 +55,7 @@ public class AuthService {
                 redis.call('DEL', KEYS[1])
                 return 1
             end
-            local attempts = redis.call('HINCRBY', KEYS[1], 'attempts', 1)
-            if attempts >= tonumber(ARGV[2]) then
+            if redis.call('HINCRBY', KEYS[1], 'attempts', 1) >= tonumber(ARGV[2]) then
                 redis.call('DEL', KEYS[1])
             end
             return 0
@@ -87,11 +84,9 @@ public class AuthService {
         if (profiles.length == 0) {
             profiles = environment.getDefaultProfiles();
         }
+        // 仅当全部有效 profile 均属于 dev/test 时才允许回显模拟验证码
         this.devCodeEnabled = devCodeEnabled && profiles.length > 0
                 && Arrays.stream(profiles).allMatch(DEMO_PROFILES::contains);
-        if (codeTtlSeconds <= 0 || cooldownSeconds < 0 || sessionTtlSeconds <= 0) {
-            throw new IllegalArgumentException("Auth TTLs must be positive and cooldown nonnegative");
-        }
         this.prefix = prefix;
         this.codeTtlSeconds = codeTtlSeconds;
         this.cooldownSeconds = cooldownSeconds;
@@ -99,7 +94,6 @@ public class AuthService {
     }
 
     public CodeResponse issueCode(String phone) {
-        validatePhone(phone);
         if (!devCodeEnabled) {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "SMS_PROVIDER_NOT_CONFIGURED",
                     "当前环境未接入短信服务；仅 dev/test 环境可启用演示验证码");
@@ -108,7 +102,7 @@ public class AuthService {
         String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
         try {
             Long issued = redis.execute(ISSUE_CODE, List.of(codeKey(phone), cooldownKey(phone)),
-                    codeDigest(phone, code), Long.toString(codeTtlSeconds), Long.toString(cooldownSeconds));
+                    sha256(phone + ":" + code), Long.toString(codeTtlSeconds), Long.toString(cooldownSeconds));
             if (issued == null) {
                 throw unavailable();
             }
@@ -123,14 +117,10 @@ public class AuthService {
     }
 
     public LoginResponse login(String phone, String code) {
-        validatePhone(phone);
-        if (code == null || !CODE.matcher(code).matches()) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "验证码必须是 6 位数字");
-        }
         UserPrincipal user = requireSeedAccount(phone);
         try {
             Long consumed = redis.execute(CONSUME_CODE, List.of(codeKey(phone)),
-                    codeDigest(phone, code), Integer.toString(MAX_CODE_ATTEMPTS));
+                    sha256(phone + ":" + code), Integer.toString(MAX_CODE_ATTEMPTS));
             if (consumed == null) {
                 throw unavailable();
             }
@@ -138,29 +128,21 @@ public class AuthService {
                 throw new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CODE", "验证码错误、已失效或已被使用");
             }
             String sessionJson = objectMapper.writeValueAsString(user);
-            // SET NX avoids replacing an existing session even in the extremely unlikely event of a collision.
-            for (int attempt = 0; attempt < 3; attempt++) {
-                byte[] bytes = new byte[32];
-                RANDOM.nextBytes(bytes);
-                String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-                Boolean stored = redis.opsForValue().setIfAbsent(sessionKey(token), sessionJson,
-                        Duration.ofSeconds(sessionTtlSeconds));
-                if (stored == null) {
-                    throw unavailable();
-                }
-                if (stored) {
-                    return new LoginResponse(token, sessionTtlSeconds, user);
-                }
+            String token = newToken();
+            Boolean stored = redis.opsForValue().setIfAbsent(sessionKey(token), sessionJson,
+                    Duration.ofSeconds(sessionTtlSeconds));
+            if (!Boolean.TRUE.equals(stored)) {
+                throw unavailable();
             }
-            throw unavailable();
+            return new LoginResponse(token, sessionTtlSeconds, user);
         } catch (DataAccessException | JsonProcessingException e) {
-            // No token, phone, OTP, Redis command, or serialization input is included in logs/errors.
             throw unavailable();
         }
     }
 
+    /** 根据 Bearer Token 读取服务端会话身份；Redis 故障时直接拒绝，绝不降级放行。 */
     public UserPrincipal requireUser(String authorization) {
-        String token = requireToken(authorization);
+        String token = extractToken(authorization);
         try {
             String json = redis.opsForValue().get(sessionKey(token));
             if (json == null) {
@@ -168,10 +150,9 @@ public class AuthService {
             }
             UserPrincipal principal = objectMapper.readValue(json, UserPrincipal.class);
             if (principal == null || principal.id() <= 0 || principal.nickname() == null
-                    || !("USER".equals(principal.role()) || "MERCHANT".equals(principal.role()))) {
+                    || !VALID_ROLES.contains(principal.role())) {
                 throw unavailable();
             }
-            // GET deliberately does not refresh expiry: the session has a fixed lifetime.
             return principal;
         } catch (DataAccessException | JsonProcessingException e) {
             throw unavailable();
@@ -179,9 +160,8 @@ public class AuthService {
     }
 
     public void logout(String authorization) {
-        String token = requireToken(authorization);
+        String token = extractToken(authorization);
         try {
-            // Idempotent logout: deleting an already expired session is also successful.
             redis.delete(sessionKey(token));
         } catch (DataAccessException e) {
             throw unavailable();
@@ -196,21 +176,21 @@ public class AuthService {
         return user;
     }
 
-    private static void validatePhone(String phone) {
-        if (phone == null || !PHONE.matcher(phone).matches()) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "手机号必须是以 1 开头的 11 位数字");
-        }
-    }
-
-    private static String requireToken(String authorization) {
+    private static String extractToken(String authorization) {
         if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "请先登录并提供 Bearer token");
         }
         String token = authorization.substring(7);
-        if (!TOKEN.matcher(token).matches()) {
+        if (!TOKEN_FORMAT.matcher(token).matches()) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_SESSION", "登录凭据格式无效");
         }
         return token;
+    }
+
+    private static String newToken() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private String codeKey(String phone) {
@@ -222,19 +202,16 @@ public class AuthService {
     }
 
     private String sessionKey(String token) {
+        // Redis 中仅存储 Token 摘要，即使缓存泄露也无法反推出原始 Bearer Token
         return prefix + "auth:session:" + sha256(token);
-    }
-
-    private static String codeDigest(String phone, String code) {
-        return sha256(phone + ":" + code);
     }
 
     private static String sha256(String value) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("JVM must support SHA-256");
+            throw new IllegalStateException("JVM must support SHA-256", impossible);
         }
     }
 

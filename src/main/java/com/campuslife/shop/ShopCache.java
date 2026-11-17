@@ -13,11 +13,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+/**
+ * 店铺公开详情缓存（Cache Aside）：
+ * 1. 空值短暂缓存（30s）防穿透；2. 随机 TTL（300~330s）防雪崩；3. Redis 故障时自动回源数据库。
+ */
 @Component
 public class ShopCache {
     private static final Logger log = LoggerFactory.getLogger(ShopCache.class);
     private static final String NULL_VALUE = "__NULL__";
     private static final Duration NULL_TTL = Duration.ofSeconds(30);
+
     private final StringRedisTemplate redis;
     private final ObjectMapper json;
     private final String prefix;
@@ -40,9 +45,10 @@ public class ShopCache {
         try {
             value = redis.opsForValue().get(key(id));
         } catch (RuntimeException ex) {
-            unavailable("read", ex);
+            recordFallback("read", ex);
             return new Lookup(false, false, null);
         }
+
         if (value == null) {
             miss.increment();
             return new Lookup(false, true, null);
@@ -51,13 +57,15 @@ public class ShopCache {
             hit.increment();
             return new Lookup(true, true, null);
         }
+
         try {
             ShopView view = json.readerFor(ShopView.class)
                     .with(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
                             DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                     .readValue(value);
-            if (!isValidPublicDetail(view, id)) {
-                throw new IllegalArgumentException("Invalid public detail cache entry");
+            if (view == null || view.id() != id || view.status() != 1
+                    || view.name() == null || view.name().isBlank()) {
+                throw new IllegalArgumentException("Invalid shop detail cache entry");
             }
             hit.increment();
             return new Lookup(true, true, view);
@@ -71,11 +79,12 @@ public class ShopCache {
     public void store(long id, ShopView detail) {
         try {
             String value = detail == null ? NULL_VALUE : json.writeValueAsString(detail);
-            Duration ttl = detail == null ? NULL_TTL
+            Duration ttl = detail == null
+                    ? NULL_TTL
                     : Duration.ofSeconds(300 + ThreadLocalRandom.current().nextLong(31));
             redis.opsForValue().set(key(id), value, ttl);
         } catch (JsonProcessingException | RuntimeException ex) {
-            unavailable("write", ex);
+            recordFallback("write", ex);
         }
     }
 
@@ -83,26 +92,17 @@ public class ShopCache {
         try {
             redis.delete(key(id));
         } catch (RuntimeException ex) {
-            // The database has already committed. Do not misreport a cache outage as an update failure.
-            unavailable("invalidate-after-commit", ex);
+            // 数据库已提交，缓存删除失败仅记录降级指标与告警，不能误报为更新失败
+            recordFallback("invalidate-after-commit", ex);
         }
-    }
-
-    private boolean isValidPublicDetail(ShopView view, long id) {
-        return view != null && view.id() == id && view.status() == 1 && view.version() >= 0
-                && view.name() != null && !view.name().isBlank() && view.name().length() <= 100
-                && view.campus() != null && view.category() != null
-                && view.averagePrice() >= 0 && view.averagePrice() <= 10_000_000
-                && view.updatedAt() != null;
     }
 
     private String key(long id) {
         return prefix + "shop:detail:" + id;
     }
 
-    private void unavailable(String operation, Exception ex) {
+    private void recordFallback(String operation, Exception ex) {
         fallback.increment();
-        // No exception messages, payloads, authentication headers, or Redis connection details.
         log.warn("Shop detail cache operation {} failed; database result is unaffected ({})",
                 operation, ex.getClass().getSimpleName());
     }
