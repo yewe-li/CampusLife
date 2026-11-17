@@ -1,0 +1,177 @@
+{
+  "deltas": {
+    "Innodb_row_lock_waits": 16,
+    "Innodb_row_lock_time": 12,
+    "Com_commit": 1000,
+    "Com_rollback": 4001,
+    "Com_select": 25028,
+    "Com_insert": 1000,
+    "Com_update": 5001,
+    "Com_delete": 0,
+    "Questions": 56093,
+    "Innodb_os_log_fsyncs": 1340,
+    "Innodb_data_fsyncs": 1399,
+    "Innodb_buffer_pool_reads": 0,
+    "Innodb_buffer_pool_read_requests": 65307,
+    "Slow_queries": 0,
+    "avg_row_lock_wait_ms": 0.75
+  },
+  "gaugesAfter": {
+    "Innodb_row_lock_time_max": 3,
+    "Innodb_row_lock_current_waits": 0,
+    "Threads_running": 2,
+    "Threads_connected": 9
+  },
+  "slowestStatements": [
+    {
+      "statement": "SELECT COUNT ( * ) FROM `voucher_orders` WHERE `user_id` = ? AND `voucher_id` = ?",
+      "count": 9000.0,
+      "totalMs": 244.766,
+      "avgMs": 0.027,
+      "maxMs": 0.357,
+      "lockMs": 1.606,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SELECT `v` . `id` , `v` . `shop_id` , `v` . `title` , `v` . `discount_amount` , `v` . `min_spend` , `v` . `claim_start` , `v` . `claim_end` , `v` . `use_end` , `v` . `status` , `s` . `status` AS `shop_status` FROM `vouchers` `v` JOIN `shops` `s` ON `s` . `id` = `v` . `shop_id` WHERE `v` . `id` = ?",
+      "count": 5001.0,
+      "totalMs": 213.592,
+      "avgMs": 0.043,
+      "maxMs": 0.281,
+      "lockMs": 2.02,
+      "rowsAffected": 0.0,
+      "rowsExamined": 5001.0
+    },
+    {
+      "statement": "UPDATE `voucher_stock` SET `stock` = `stock` - ? WHERE `voucher_id` = ? AND `stock` > ?",
+      "count": 5001.0,
+      "totalMs": 168.155,
+      "avgMs": 0.034,
+      "maxMs": 2.834,
+      "lockMs": 13.132,
+      "rowsAffected": 1000.0,
+      "rowsExamined": 5001.0
+    },
+    {
+      "statement": "SET `autocommit` = ?",
+      "count": 10006.0,
+      "totalMs": 136.723,
+      "avgMs": 0.014,
+      "maxMs": 0.174,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SELECT @@SESSION . `transaction_isolation`",
+      "count": 5000.0,
+      "totalMs": 93.316,
+      "avgMs": 0.019,
+      "maxMs": 0.199,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 5001.0
+    },
+    {
+      "statement": "SELECT @@SESSION . `transaction_read_only`",
+      "count": 6006.0,
+      "totalMs": 91.053,
+      "avgMs": 0.015,
+      "maxMs": 0.224,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 6004.0
+    },
+    {
+      "statement": "COMMIT",
+      "count": 1000.0,
+      "totalMs": 74.971,
+      "avgMs": 0.075,
+      "maxMs": 0.446,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
+      "count": 5001.0,
+      "totalMs": 68.404,
+      "avgMs": 0.014,
+      "maxMs": 0.253,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+      "count": 5001.0,
+      "totalMs": 65.809,
+      "avgMs": 0.013,
+      "maxMs": 0.079,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "ROLLBACK",
+      "count": 4001.0,
+      "totalMs": 57.971,
+      "avgMs": 0.014,
+      "maxMs": 0.067,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "INSERT INTO `voucher_orders` ( `id` , `user_id` , `voucher_id` , `redeem_code` , `expires_at` , STATUS , `created_at` ) VALUES (...)",
+      "count": 1000.0,
+      "totalMs": 33.63,
+      "avgMs": 0.034,
+      "maxMs": 3.216,
+      "lockMs": 0.103,
+      "rowsAffected": 1000.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SELECT @@SESSION . `auto_increment_increment` AS `auto_increment_increment` , @@`character_set_client` AS `character_set_client` , @@`character_set_connection` AS `character_set_connection` , @@`character_set_results` AS `character_set_results` , @@`character_set_server` AS `character_set_server` , @@`collation_server` AS `collation_server` , @@`collation_connection` AS `collation_connection` , @@`init_connect` AS `init_connect` , @@`interactive_timeout` AS `interactive_timeout` , @@`license` AS `license` , @@`lower_case_table_names` AS `lower_case_table_names` , @@`max_allowed_packet` AS `max_allowed_packet` , @@`net_write_timeout` AS `net_write_timeout` , @@`performance_schema` AS `performance_schema` , @@`sql_mode` AS `sql_mode` , @@`system_time_zone` AS `system_time_zone` , @@`time_zone` AS `time_zone` , @@`transaction_isolation` AS `transaction_isolation` , @@`wait_timeout` AS `wait_timeout`",
+      "count": 5.0,
+      "totalMs": 1.548,
+      "avgMs": 0.31,
+      "maxMs": 0.56,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 5.0
+    },
+    {
+      "statement": "SET SESSION `time_zone` = ?",
+      "count": 5.0,
+      "totalMs": 0.128,
+      "avgMs": 0.026,
+      "maxMs": 0.043,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SET `character_set_results` = ?",
+      "count": 5.0,
+      "totalMs": 0.08,
+      "avgMs": 0.016,
+      "maxMs": 0.021,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SET `time_zone` = ?",
+      "count": 5.0,
+      "totalMs": 0.073,
+      "avgMs": 0.015,
+      "maxMs": 0.021,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    }
+  ]
+}

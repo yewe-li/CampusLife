@@ -1,0 +1,17 @@
+{
+  "name": "s2a.pools",
+  "label": "s2a.pools-pool8-rate1600-r2",
+  "pool": 8,
+  "rate": 1600,
+  "repeat": 2,
+  "durationSeconds": 30,
+  "stock": 1000000,
+  "env": {
+    "BENCH_MODE": "hot"
+  },
+  "warmup": {
+    "seconds": 30,
+    "rate": 100
+  },
+  "settleSeconds": 30
+}

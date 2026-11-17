@@ -1,0 +1,13 @@
+.git/
+.mvn/wrapper/apache-maven*
+target/
+work/
+outputs/
+node_modules/
+bench/.tokens/
+bench/results/
+.env
+.env.*
+*.log
+*.jfr
+.DS_Store

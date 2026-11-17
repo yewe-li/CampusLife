@@ -176,9 +176,13 @@ def main():
     if not TOKENS.exists():
         raise SystemExit(f'{TOKENS} is missing: run prepare_tokens.py first.')
     tokens = json.loads(TOKENS.read_text())
-    needed = max(max(args.rates) * args.duration, args.warmup_rate * args.warmup)
+    base_needed = max(max(args.rates) * args.duration, args.warmup_rate * args.warmup)
+    # constant-arrival-rate may emit 1-2 extra iterations on the duration boundary.
+    headroom = min(100, max(10, base_needed // 100))
+    needed = base_needed + headroom
     if needed > len(tokens):
-        raise SystemExit(f'One round needs up to {needed} accounts but only {len(tokens)} tokens exist.')
+        raise SystemExit(f'One round needs up to {needed} accounts (including {headroom} boundary headroom) '
+                         f'but only {len(tokens)} tokens exist.')
 
     pending = {}
     for pool in args.pools:

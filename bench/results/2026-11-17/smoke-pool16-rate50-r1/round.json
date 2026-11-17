@@ -1,0 +1,17 @@
+{
+  "name": "smoke",
+  "label": "smoke-pool16-rate50-r1",
+  "pool": 16,
+  "rate": 50,
+  "repeat": 1,
+  "durationSeconds": 5,
+  "stock": 1000,
+  "env": {
+    "BENCH_MODE": "hot"
+  },
+  "warmup": {
+    "seconds": 0,
+    "rate": 100
+  },
+  "settleSeconds": 0
+}

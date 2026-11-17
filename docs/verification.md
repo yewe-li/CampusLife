@@ -1,8 +1,35 @@
 # 本地验证记录
 
-最新验证：**2026-10-03（Asia/Shanghai）**。源码摘要与执行记录保存在 `docs/evidence/`。2026-09-30 的 VS Code 重启和 HTTP 样本单独标为历史结果，不作为新增功能的验收依据。
+最新全量代码验证：**2026-11-18（Asia/Shanghai）**（见下节增量验证）；2026-10-03 历史基线及源码摘要保留在 `docs/evidence/`。2026-09-30 的 VS Code 重启和 HTTP 样本单独标为历史结果，不作为新增功能的验收依据。
 
-## 环境与完整后端验证
+## 2026-11-17 ～ 2026-11-18：续写、压测工具链与容器链路
+
+同一台 macOS / Apple Silicon 机器。k6 v2.4.0（官方二进制，SHA-256 校验后安装）；容器侧为 Colima 0.10.3 + Lima 2.3.0 虚拟机（4 CPU / 6 GB），docker CLI 29.10.0、compose v5.7.2，VM 内 dockerd 29.5.2。
+
+**k6 小矩阵冒烟（非正式压测）**：`run_matrix.py --rates 50 --duration 5 --warmup 0 --settle 0`，真实 `claim-rate.js` 两轮均通过：
+
+- 正常领券轮（库存 1000）：251/251 成功，P99 9.5 ms，`verify` 库存差值与记录数一致，无重复对。
+- 售罄轮（库存 100，`--expect-claims 100`）：恰好 100 条入库、151 次 `SOLD_OUT`，k6 计数与数据库一致。
+- `report.py` 正常生成 Markdown 汇总，结果在 `bench/results/2026-11-17/smoke*`。50 rps 远低于拐点，不构成吞吐结论；正式压测结果见下文与 [docs/benchmark.md](benchmark.md)。
+
+**容器链路首次实机验证**：`docker compose up --build` 构建成功，MySQL 8.4 / Redis 8 / 应用三容器启动，Flyway 应用 4 个迁移至 v902。10 项业务检查全部通过：用户登录、店铺券列表、领券、重复领取 409、我的券、商户核销、重复核销 409、跨商户 403、公开筛选、会话身份；宿主机可访问 8081 健康检查。验证码 60 秒冷却限流在重复申请时按设计返回 429。
+
+实测发现并修复三个问题（均保持最小改动）：
+
+1. 构建镜像缺 `unzip`：mvnw 会改下 tar.gz，与固定的 zip SHA-256 不符导致校验失败；Dockerfile 构建阶段安装 unzip。
+2. 管理端口绑定写死 127.0.0.1，容器内宿主机无法访问 8081；改为 `${MANAGEMENT_ADDRESS:127.0.0.1}`，compose 设为 0.0.0.0，本机默认行为不变。
+3. compose 健康检查中 `$MYSQL_ROOT_PASSWORD` 被 compose 提前插值为空；改为 `$$` 转义，由容器内 shell 求值。
+
+因本机 MySQL/Redis 已占用 3306/6379，验证时用临时 override 将宿主端口映射为 13306/16379，仓库 compose 文件未改端口。容器使用 dev profile 与虚构演示数据；同机虚拟机结果不作为生产部署或吞吐依据。验证后已 `docker compose down` 并停止 Colima。
+
+**同日正式压测**：跑前在 [docs/benchmark.md](benchmark.md) 预注册 H1–H5 与达标线（P99 ≤ 200 ms、错误+丢弃 ≤ 0.1%、数据核对通过），随后执行 S1 抢购瞬间 ×3、S2a/S2b 速率矩阵各 6 档（100–1600 rps × 30 s）、连接池 8/32 对比 ×8，共 23 轮全部通过 `verify`。S1 每轮恰好 1000 条入库；1600 rps 内未观测到拐点，P99 ≤ 2.3 ms。H2（热点拐点 400–800 rps）与 H4 的池 8 排队预测被证伪，H1 支持、H3/H5 部分支持，逐条依据与执行偏差见报告。AC 供电、同机压测、无 binlog 等局限已在报告注明，不构成生产容量结论。
+
+**2026-11-18 代码审查收口后的最新全量回归**：修复 `bench/run_matrix.py` 边界 token 余量校验、移除 `claim-rate.js` 外网 CDN 依赖并校准报告表述后，在本机真实 MySQL 8.4 + Redis 环境下重新运行完整后端与浏览器回归：
+
+- **`sh scripts/dev.sh test`**：**70 项单元测试 + 40 项真实服务集成测试全部通过**（含店铺详情并发缓存 Singleflight 合并测试、过期券 `EXPIRED` 状态展示测试、`POST /api/merchant/shops/{shopId}/vouchers` 发布活动权限与事务测试；0 失败、0 跳过）；JaCoCo 主代码行覆盖 **472/511 = 92.37%**，分支覆盖 **182/220 = 82.73%**。
+- **`PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`**：**12/12 个浏览器端到端场景全部通过**（含 OpenAPI 8 个受保护接口鉴权声明检查、权限隔离、响应注入与退出竞态检查）。
+
+## 2026-10-03 历史基线验证
 
 macOS / Apple Silicon arm64，Temurin Java 21.0.12.1，Maven 3.9.16，MySQL 8.4.11，Redis 8.10.2，Spring Boot 3.5.16。数据库与 Redis 复用用户级安装，未使用 H2 或内存 Map 替代主业务存储。
 

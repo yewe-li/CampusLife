@@ -1,0 +1,17 @@
+{
+  "name": "s2b",
+  "label": "s2b-pool16-rate800-r1",
+  "pool": 16,
+  "rate": 800,
+  "repeat": 1,
+  "durationSeconds": 30,
+  "stock": 1000000,
+  "env": {
+    "BENCH_MODE": "spread"
+  },
+  "warmup": {
+    "seconds": 30,
+    "rate": 100
+  },
+  "settleSeconds": 30
+}

@@ -1,0 +1,127 @@
+{
+  "deltas": {
+    "Innodb_row_lock_waits": 1,
+    "Innodb_row_lock_time": 0,
+    "Com_commit": 3001,
+    "Com_rollback": 0,
+    "Com_select": 15040,
+    "Com_insert": 3001,
+    "Com_update": 3001,
+    "Com_delete": 0,
+    "Questions": 36152,
+    "Innodb_os_log_fsyncs": 6754,
+    "Innodb_data_fsyncs": 6963,
+    "Innodb_buffer_pool_reads": 0,
+    "Innodb_buffer_pool_read_requests": 120268,
+    "Slow_queries": 0,
+    "avg_row_lock_wait_ms": 0.0
+  },
+  "gaugesAfter": {
+    "Innodb_row_lock_time_max": 3,
+    "Innodb_row_lock_current_waits": 0,
+    "Threads_running": 2,
+    "Threads_connected": 4
+  },
+  "slowestStatements": [
+    {
+      "statement": "COMMIT",
+      "count": 3001.0,
+      "totalMs": 761.33,
+      "avgMs": 0.254,
+      "maxMs": 1.724,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SELECT `v` . `id` , `v` . `shop_id` , `v` . `title` , `v` . `discount_amount` , `v` . `min_spend` , `v` . `claim_start` , `v` . `claim_end` , `v` . `use_end` , `v` . `status` , `s` . `status` AS `shop_status` FROM `vouchers` `v` JOIN `shops` `s` ON `s` . `id` = `v` . `shop_id` WHERE `v` . `id` = ?",
+      "count": 3001.0,
+      "totalMs": 630.863,
+      "avgMs": 0.21,
+      "maxMs": 0.62,
+      "lockMs": 9.617,
+      "rowsAffected": 0.0,
+      "rowsExamined": 3001.0
+    },
+    {
+      "statement": "INSERT INTO `voucher_orders` ( `id` , `user_id` , `voucher_id` , `redeem_code` , `expires_at` , STATUS , `created_at` ) VALUES (...)",
+      "count": 3001.0,
+      "totalMs": 437.696,
+      "avgMs": 0.146,
+      "maxMs": 2.267,
+      "lockMs": 1.381,
+      "rowsAffected": 3001.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "UPDATE `voucher_stock` SET `stock` = `stock` - ? WHERE `voucher_id` = ? AND `stock` > ?",
+      "count": 3001.0,
+      "totalMs": 408.745,
+      "avgMs": 0.136,
+      "maxMs": 1.358,
+      "lockMs": 1.968,
+      "rowsAffected": 3001.0,
+      "rowsExamined": 3001.0
+    },
+    {
+      "statement": "SELECT @@SESSION . `transaction_isolation`",
+      "count": 3001.0,
+      "totalMs": 383.224,
+      "avgMs": 0.128,
+      "maxMs": 2.569,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 3001.0
+    },
+    {
+      "statement": "SELECT COUNT ( * ) FROM `voucher_orders` WHERE `user_id` = ? AND `voucher_id` = ?",
+      "count": 3001.0,
+      "totalMs": 304.017,
+      "avgMs": 0.101,
+      "maxMs": 5.742,
+      "lockMs": 2.179,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SELECT @@SESSION . `transaction_read_only`",
+      "count": 6002.0,
+      "totalMs": 212.545,
+      "avgMs": 0.035,
+      "maxMs": 0.616,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 6002.0
+    },
+    {
+      "statement": "SET `autocommit` = ?",
+      "count": 6002.0,
+      "totalMs": 200.029,
+      "avgMs": 0.033,
+      "maxMs": 0.401,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
+      "count": 3001.0,
+      "totalMs": 129.526,
+      "avgMs": 0.043,
+      "maxMs": 0.242,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    },
+    {
+      "statement": "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+      "count": 3001.0,
+      "totalMs": 78.527,
+      "avgMs": 0.026,
+      "maxMs": 0.362,
+      "lockMs": 0.0,
+      "rowsAffected": 0.0,
+      "rowsExamined": 0.0
+    }
+  ]
+}

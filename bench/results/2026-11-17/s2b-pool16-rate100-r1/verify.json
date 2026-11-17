@@ -1,0 +1,309 @@
+{
+  "totalClaims": 3000,
+  "duplicatePairs": 0,
+  "vouchers": [
+    {
+      "voucherId": 2001,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2002,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2003,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2004,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2005,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2006,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2007,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2008,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2009,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2010,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2011,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2012,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2013,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2014,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2015,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2016,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2017,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2018,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2019,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2020,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2021,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2022,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2023,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2024,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2025,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2026,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2027,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2028,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2029,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2030,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2031,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2032,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2033,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2034,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2035,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2036,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2037,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2038,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2039,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2040,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2041,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2042,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2043,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2044,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2045,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2046,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2047,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2048,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2049,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    },
+    {
+      "voucherId": 2050,
+      "initialStock": 1000000,
+      "stock": 999940,
+      "claims": 60
+    }
+  ],
+  "k6Success": 3000,
+  "ok": true,
+  "failures": []
+}

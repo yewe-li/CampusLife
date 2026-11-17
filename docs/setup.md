@@ -197,3 +197,19 @@ python3 scripts/local-services.py stop
 - **GitHub CI**：workflow 配置不等于远程已通过；以仓库 Actions 中实际执行记录为准。
 
 `.env`、构建目录、运行日志和本机操作资料由 `.gitignore` 排除；源码、`.vscode`、Wrapper、文档与脱敏验证证据保留在仓库中。忽略文件不会删除本地内容，也不会自动移除已经进入 Git 历史的文件。
+
+## 9. 可选：Docker 容器一键运行
+
+已有 Docker（Docker Desktop，或 macOS 上的 Colima + docker CLI）时，可以不装 JDK/MySQL/Redis 直接体验：
+
+```sh
+docker compose up --build -d   # 首次构建需在容器内下载 Maven 依赖
+docker compose ps              # 三个容器均应为 Up / healthy
+docker compose down            # 停止；数据卷保留，down -v 才会删除
+```
+
+- 入口与本机运行一致：<http://127.0.0.1:8080/>（演示页面）、`/docs`（Swagger）、8081 管理端口。
+- 容器使用 dev profile 和独立的 MySQL/Redis 容器，Flyway 首次启动自动建表并写入演示数据；默认账号密码见 `docker-compose.yml`，可用同名环境变量覆盖。
+- 本机已有 MySQL/Redis 占用 3306/6379 时，先停掉本地服务，或用一份临时 override 文件把这两个宿主端口改到别处（如 `13306:3306`），不要直接改仓库文件。
+- Docker Compose 会自动读取根目录 `.env` 中的 `DB_USER` / `DB_PASSWORD`；若已初始化过 `mysql_data` 卷后又修改了 `.env` 密码，需先执行 `docker compose down -v` 重建数据卷（会清空容器内演示数据）。
+- 容器链路的实测记录与已知边界见 [验证记录](verification.md)。

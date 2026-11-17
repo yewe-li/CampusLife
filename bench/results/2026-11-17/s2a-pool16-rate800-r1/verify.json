@@ -1,0 +1,15 @@
+{
+  "totalClaims": 24001,
+  "duplicatePairs": 0,
+  "vouchers": [
+    {
+      "voucherId": 1001,
+      "initialStock": 1000000,
+      "stock": 975999,
+      "claims": 24001
+    }
+  ],
+  "k6Success": 24001,
+  "ok": true,
+  "failures": []
+}

@@ -1,0 +1,17 @@
+{
+  "name": "s1",
+  "label": "s1-pool16-rate1000-r3",
+  "pool": 16,
+  "rate": 1000,
+  "repeat": 3,
+  "durationSeconds": 5,
+  "stock": 1000,
+  "env": {
+    "BENCH_MODE": "hot"
+  },
+  "warmup": {
+    "seconds": 30,
+    "rate": 100
+  },
+  "settleSeconds": 30
+}

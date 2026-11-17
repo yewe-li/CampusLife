@@ -1,0 +1,45 @@
+{
+  "label": "s2a-pool16-rate100-r1",
+  "command": [
+    "k6",
+    "run",
+    "bench/k6/claim-rate.js"
+  ],
+  "git": {
+    "commit": "40b2f50bd436be5ddb23e17fe46f0565284b1375",
+    "dirty": true
+  },
+  "appCommandLine": "java -Xms1g -Xmx1g -jar target/campuslife-1.0.0.jar --spring.profiles.active=dev --app.redis-prefix=campuslife:bench: --app.auth.session-ttl-seconds=86400 --app.auth.code-cooldown-seconds=0 --spring.datasource.hikari.maximum-pool-size=16 --management.metrics.distribution.percentiles-histogram.http.server.requests=true --server.tomcat.mbeanregistry.enabled=true",
+  "hardware": {
+    "hw.model": "Mac17,3",
+    "machdep.cpu.brand_string": "Apple M5",
+    "hw.ncpu": "10",
+    "hw.memsize": "25769803776"
+  },
+  "os": "ProductName:\t\tmacOS\nProductVersion:\t\t27.2.1\nBuildVersion:\t\t26B131",
+  "power": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=23068771)\t85%; AC attached; not charging present: true",
+  "lowPowerMode": "lowpowermode         0",
+  "mysqlVariables": {
+    "innodb_buffer_pool_size": "134217728",
+    "innodb_deadlock_detect": "ON",
+    "innodb_flush_log_at_trx_commit": "1",
+    "innodb_lock_wait_timeout": "50",
+    "log_bin": "OFF",
+    "max_connections": "120",
+    "sync_binlog": "1",
+    "transaction_isolation": "REPEATABLE-READ",
+    "version": "8.4.11"
+  },
+  "redis": {
+    "redis_version": "8.10.2",
+    "maxmemory_human": "128.00M",
+    "maxmemory_policy": "noeviction",
+    "used_memory_human": "11.60M"
+  },
+  "k6Version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "sampleIntervalSeconds": 1.0,
+  "startedAt": "2026-11-17T15:13:14+00:00",
+  "endedAt": "2026-11-17T15:13:47+00:00",
+  "durationSeconds": 33.2,
+  "commandExitCode": 0
+}

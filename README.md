@@ -4,7 +4,7 @@
 
 本项目是**参考课程业务思路、在 AI 协助下实现和验证的学习参考工程**。代码与测试的存在不等于学习者已经独立掌握；个人贡献应以实际理解、修改和验证记录为准。演示数据均为虚构，没有真实运营数据或生产吞吐结论。
 
-[快速运行](docs/setup.md) · [从零学习解析](docs/learning-guide.md) · [架构与取舍](docs/architecture.md) · [验证记录](docs/verification.md)
+[快速运行](docs/setup.md) · [从零学习解析](docs/learning-guide.md) · [架构与取舍](docs/architecture.md) · [验证记录](docs/verification.md) · [压测基线](docs/benchmark.md)
 
 ![CampusLife 发现好店页面](docs/images/discover.png)
 
@@ -22,11 +22,11 @@
 | 找店 | 校区、类别、预算筛选，分页，在线店铺详情；金额使用整数分 |
 | 登录 | 预设账号获取模拟验证码，Redis 固定期限会话，退出登录；没有真实短信和开放注册 |
 | 领券 | 条件扣库存、事务写领取记录、数据库唯一约束维护一人一券；无支付流程 |
-| 我的券 | 仅查询自己的记录、核销码、到期时间和核销状态 |
-| 商户管理 | 查看自己的在线/下线店铺，修改名称、均价和状态；角色、归属、版本同时校验 |
+| 我的券 | 仅查询自己的记录、核销码（支持一键复制）、到期状态（`EXPIRED`）与核销时间 |
+| 商户管理 | 查看自己的在线/下线店铺，修改名称、均价和状态；支持为名下店铺发布新优惠活动；角色、归属、版本同时校验 |
 | 到店核销 | 本店商户凭核销码执行一次状态变更，拒绝越权、过期与重复核销；不检查消费订单或实付金额 |
 
-尚未实现：商户入驻、优惠活动发布后台、支付退款、评价、真实短信、完整运营后台与云部署。`prod` 关闭模拟码和 Swagger，但未接入短信供应商，不能直接当作生产上线方案。
+尚未实现：商户自助入驻、支付退款、评价、真实短信、完整运营后台与云部署。`prod` 关闭模拟码和 Swagger，但未接入短信供应商，不能直接当作生产上线方案。
 
 ## 快速开始
 
@@ -42,10 +42,11 @@
 cp -n .env.example .env
 ```
 
-按 [运行指南](docs/setup.md) 创建开发/测试库、填写本机凭据并启动 MySQL/Redis。之后有两种启动方式：
+按 [运行指南](docs/setup.md) 创建开发/测试库、填写本机凭据并启动 MySQL/Redis。之后有三种启动方式：
 
 - **VS Code**：打开整个根目录，安装 Java 扩展包，选择调试配置 `CampusLife (dev)`，按 **F5**；配置会读取 `.env`。按 **Shift+F5** 停止 Java 应用。
 - **macOS/Linux 命令行**：运行 `sh scripts/dev.sh run`。Windows 的 Wrapper 与配置方法见运行指南。
+- **Docker 一键体验（可选）**：运行 `docker compose up --build -d`，详见 [运行指南第 9 节](docs/setup.md#9-可选docker-容器一键运行)。
 
 | 入口 | 默认地址 |
 | --- | --- |
@@ -87,6 +88,7 @@ Java 21 · Spring Boot 3.5.16 · MyBatis Starter 3.0.5 · MySQL 8.4 / InnoDB · 
 | `GET /api/merchant/shops`、`GET /api/merchant/shops/{id}` | 本商户在线/下线店铺列表、详情 |
 | `PATCH /api/shops/{id}` | 本店商户修改；必填 version |
 | `GET /api/shops/{shopId}/vouchers` | 店铺当前可领取活动 |
+| `POST /api/merchant/shops/{shopId}/vouchers` | 本店商户发布优惠活动 |
 | `POST /api/vouchers/{id}/claims` | 登录后领券，无请求体 |
 | `GET /api/me/vouchers` | 查询自己的券 |
 | `POST /api/merchant/vouchers/redemptions` | 本店商户核销；请求体为 `{redeemCode}` |
@@ -107,9 +109,10 @@ npm run test:e2e
 
 可选 Playwright 浏览器检查使用独立测试应用和真实 MySQL/Redis，覆盖页面业务流程；运行方法与清理范围见 [运行指南](docs/setup.md)。不要与 Maven 集成测试并行执行，因为两者使用同一个专用测试库。
 
-[验证记录](docs/verification.md) 区分执行日期、代码版本、历史结果与限制。并发库存正确性测试不等于 HTTP 吞吐压测；本机指标不作为生产 QPS。仓库提供 [GitHub Actions](.github/workflows/verify.yml)，是否远程通过以实际 workflow run 为准。
+[验证记录](docs/verification.md) 区分执行日期、代码版本、历史结果与限制；抢券压测基线与 23 轮实测分析见 [压测基线](docs/benchmark.md)（本机同机指标不作为生产 QPS）。仓库提供 [GitHub Actions](.github/workflows/verify.yml)，是否远程通过以实际 workflow run 为准。
 
-2026-10-03 本地验证：**68 项单元测试、38 项真实服务集成测试、12 个浏览器场景通过**；不含 `.env` 的干净源码副本也通过 Wrapper 打包。同日首次 [GitHub Actions](https://github.com/yewe-li/CampusLife/actions/runs/37134329039) 在 Ubuntu 环境通过相同数量的测试。完整环境、源码摘要与边界见验证记录。
+- **2026-10-03 基线与远端 CI**：**68 项单元测试、38 项真实服务集成测试、12 个浏览器场景通过**；首次 [GitHub Actions](https://github.com/yewe-li/CampusLife/actions/runs/37134329039) 在 Ubuntu 环境通过相同数量测试。
+- **2026-11-17 ～ 2026-11-18 增量与收口验证**：完成容器链路 10 项业务检查与 23 轮 k6 抢券基线压测（全部通过正确性核对）；最新本地全量回归通过 **70 项单元测试、40 项真实服务集成测试、12 个浏览器场景**。完整环境与边界见验证记录。
 
 ## 代码与阅读顺序
 
@@ -133,4 +136,4 @@ docs/         学习、架构、运行、验证说明
 
 业务思路参考 [黑马点评 / Redis 课程](https://www.bilibili.com/video/BV1cr4y1671t/)，Web 分层学习参考 [JavaWeb / Tlias](https://www.bilibili.com/video/BV1yGydYEE3H/)。详细设计来源与取舍保留在 [项目思路与设计理由](CampusLife项目思路与设计理由.md)。校园筛选、商户权限、事务规则与验证实现，应结合实际改动说明贡献。
 
-后续可做：优惠活动发布管理、可复现的大数据量 SQL 优化实验、扩展浏览器流程覆盖、Linux 部署与回滚。以上不算已实现能力。仓库尚未声明项目许可证；课程和第三方依赖各自的权利与许可仍需遵守。
+后续可做：Redis Lua 预扣减 + 异步落库与压测对比、可复现的大数据量 SQL 优化实验、扩展浏览器流程覆盖、Linux 部署与回滚。以上不算已实现能力。仓库尚未声明项目许可证；课程和第三方依赖各自的权利与许可仍需遵守。
