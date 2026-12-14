@@ -32,7 +32,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: ./mvnw -B -ntp -Pintegration verify
+      - run: mvn -B -ntp -itr -Pintegration verify
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
