@@ -149,9 +149,24 @@ async function safeFailureScreenshot() {
     await scenario("Public shop filters include the 18.00 boundary and exclude 17.99", async () => {
       step("capture clean homepage");
       await student.screenshot({ path: path.join(output, "discover.png"), fullPage: true });
+      step("search products and clear the keyword");
+      await student.locator("#shop-search").fill("拿铁");
+      await count(student, "#shop-list .shop-card:not([hidden])", 1);
+      await student.locator("#shop-search").fill("不存在的单品");
+      await student.locator("#clear-search").click();
+      await count(student, "#shop-list .shop-card:not([hidden])", 3);
       step("filter at exact price");
       await student.locator("#campus-filter").selectOption("东校区");
       await student.locator("#category-filter").selectOption("咖啡");
+      await count(student, "#shop-list .shop-card", 1);
+      await student.locator("#list-view").click();
+      await count(student, "#shop-list.as-list .shop-card", 1);
+      await student.locator("#surprise").click();
+      await visibleText(student, "#detail-title", "课间咖啡");
+      await count(student, "#menu-items li", 3);
+      await visibleText(student, "#menu-items", "燕麦拿铁");
+      await student.locator("#shop-close").click();
+      await student.locator("#grid-view").click();
       await student.locator("#price-filter").fill("18");
       await act(student, "/api/shops", "GET", () => student.locator("#filter-button").click());
       await count(student, "#shop-list .shop-card", 1);
@@ -174,8 +189,7 @@ async function safeFailureScreenshot() {
       await act(student, "/api/vouchers/1/claims", "POST",
         () => student.locator("#offer-list .offer-card").first().getByRole("button").click());
       await visibleText(student, "#detail-notice", "优惠券已收好");
-      await student.locator("#shop-close").click();
-      await openWallet(student);
+      await act(student, "/api/me/vouchers", "GET", () => student.locator("#open-wallet").click());
       await count(student, "#wallet-list .owned-voucher", 1);
       const voucher = student.locator("#wallet-list .owned-voucher").first();
       coffeeCode = await voucher.locator("code").textContent();

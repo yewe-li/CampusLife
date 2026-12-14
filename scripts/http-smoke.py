@@ -53,7 +53,7 @@ def main():
     check('Unsupported HTTP method is 405', request('/api/shops', 'DELETE')[0] == 405)
     check('Unsupported body type is 415', request('/api/auth/code', 'POST', {}, content_type='text/plain')[0] == 415)
     status, shops, _, _ = request('/api/shops?page=1&size=10')
-    check('Public seeded shop list', status == 200 and shops['data']['total'] == 3)
+    check('Public seeded shop list', status == 200 and shops['data']['total'] == 18 and len(shops['data']['items']) == 10)
     check('Unauthenticated private query is 401', request('/api/me/vouchers')[0] == 401)
     status, issued, _, _ = request('/api/auth/code', 'POST', {'phone': '13800000001'})
     check('Seed user receives simulated development code', status == 200)

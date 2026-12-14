@@ -3,7 +3,31 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const TOKEN_KEY = "campuslife.demo.token";
-  const PAGE_SIZE = 6;
+  const PAGE_SIZE = { shop: 24, merchant: 24, wallet: 6, offer: 6 };
+
+  // 演示菜单按店铺 ID 展示，价格单位为元，不参与券库存或核销结算。
+  const menus = {
+    1: [["燕麦拿铁", 18], ["美式咖啡", 12], ["黄油可颂", 9]],
+    2: [["宫保鸡丁饭", 22], ["番茄牛腩饭", 28], ["菌菇鸡汤", 8]],
+    3: [["红烧牛肉面", 18], ["番茄鸡蛋面", 13], ["葱油拌面", 12]],
+    4: [["半场一小时", 50], ["全场一小时", 90], ["篮球租用", 5]],
+    5: [["珍珠鲜奶茶", 14], ["茉莉轻乳茶", 12], ["芋泥牛乳", 16]],
+    6: [["海盐卷", 6], ["杏仁可颂", 12], ["全麦吐司", 18]],
+    7: [["场地一小时", 35], ["双拍租用", 10], ["羽毛球一只", 8]],
+    8: [["脆皮烧鸭饭", 22], ["叉烧饭", 20], ["烧味双拼饭", 26]],
+    9: [["郁金香小束", 39], ["向日葵单枝", 12], ["混搭花束", 68]],
+    10: [["冰美式", 16], ["桂花拿铁", 21], ["单品手冲", 28]],
+    11: [["鲜肉小笼包", 12], ["鲜虾小馄饨", 15], ["豆浆", 4]],
+    12: [["校园手账本", 28], ["明信片套装", 15], ["散文选集", 36]],
+    13: [["西柚茉莉茶", 13], ["青柠气泡水", 10], ["多肉葡萄", 15]],
+    14: [["三文鱼握寿司", 18], ["招牌拼盘", 32], ["鲜虾卷", 22]],
+    15: [["草莓奶油蛋糕", 23], ["巴斯克芝士", 20], ["提拉米苏", 25]],
+    16: [["单次抱石", 48], ["攀岩鞋租用", 10], ["入门体验课", 88]],
+    17: [["番茄小锅", 18], ["麻辣牛肉锅", 23], ["鲜虾菌菇锅", 25]],
+    18: [["开心果单球", 12], ["蜜桃双球", 18], ["三味分享杯", 26]],
+    19: [["彩色胶卷冲扫", 40], ["六寸照片十张", 20], ["证件照拍摄", 30]],
+  };
+
 
   const state = {
     token: readToken(),
@@ -64,6 +88,7 @@
     return new Intl.NumberFormat("zh-CN", {
       style: "currency",
       currency: "CNY",
+      minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     }).format(cents / 100);
   }
@@ -99,25 +124,12 @@
     return date.toISOString().slice(0, 19);
   }
 
-  function categoryIcon(category) {
-    const svgNS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(svgNS, "svg");
-    svg.setAttribute("viewBox", "0 0 64 64");
-    svg.setAttribute("fill", "none");
-    const path = document.createElementNS(svgNS, "path");
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "4");
-    path.setAttribute("stroke-linecap", "round");
-    path.setAttribute("stroke-linejoin", "round");
-    if (category === "咖啡") {
-      path.setAttribute("d", "M16 24h26v16a13 13 0 0 1-26 0V24Zm26 4h4a6 6 0 0 1 0 12h-4M22 14v4m10-6v6");
-    } else if (category === "餐饮") {
-      path.setAttribute("d", "M14 34h36a18 18 0 0 1-36 0Zm10-16 8 10m10-10-4 10M20 52h24");
-    } else {
-      path.setAttribute("d", "M32 14a18 18 0 1 0 0 36 18 18 0 0 0 0-36Zm-12 6c6 4 6 20 0 24m24-24c-6 4-6 20 0 24");
-    }
-    svg.append(path);
-    return svg;
+  function shopImage(shop) {
+    const image = node("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.src = "/shops/" + shop.id + ".webp";
+    return image;
   }
 
   function renderShopSkeletons(container, count) {
@@ -236,8 +248,8 @@
   }
 
   function paginate(kind, page, total) {
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    $(kind + "-pagination").hidden = total <= PAGE_SIZE;
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE[kind]));
+    $(kind + "-pagination").hidden = total <= PAGE_SIZE[kind];
     $(kind + "-page-label").textContent = page + " / " + pages;
     $(kind + "-prev").disabled = page <= 1;
     $(kind + "-next").disabled = page >= pages;
@@ -248,9 +260,8 @@
   }
 
   function setAccount() {
-    $("account-label").textContent = state.user
-      ? state.user.nickname + (state.user.role === "MERCHANT" ? " · 商户" : "")
-      : "游客浏览";
+    $("account-label").textContent = state.user?.nickname || "";
+    $("claim-tip").hidden = Boolean(state.user);
     $("login-open").hidden = Boolean(state.user);
     $("logout-button").hidden = !state.user;
     $("merchant-panel").hidden = !state.user || state.user.role !== "MERCHANT" || !state.shop;
@@ -307,6 +318,7 @@
 
     $("notice").hidden = true;
     $("detail-notice").hidden = true;
+    $("open-wallet").hidden = true;
     for (const id of ["notice-title", "notice-text", "notice-request", "detail-notice"]) {
       $(id).textContent = "";
     }
@@ -369,22 +381,44 @@
     }
   }
 
+  function searchShops() {
+    const keyword = $("shop-search").value.trim().toLowerCase();
+    const cards = $("shop-list").querySelectorAll(".shop-card");
+    if (!cards.length) return;
+    let count = 0;
+    for (const card of cards) {
+      card.hidden = !card.dataset.search.includes(keyword);
+      if (!card.hidden) count++;
+    }
+    $("shop-count").textContent = keyword ? "匹配 " + count + " 家" : "共 " + state.shopTotal + " 家";
+    $("search-empty").hidden = count > 0;
+    $("surprise").disabled = !count;
+  }
+
   async function loadShops() {
     const request = ++state.shopRequest;
+    $("surprise").disabled = true;
+    $("shop-count").textContent = "加载中…";
+    $("search-empty").hidden = true;
     renderShopSkeletons($("shop-list"), 3);
     $("shop-pagination").hidden = true;
     $("filter-button").disabled = true;
     try {
-      const query = new URLSearchParams({ ...state.filters, page: state.shopPage, size: PAGE_SIZE });
+      const query = new URLSearchParams({ ...state.filters, page: state.shopPage, size: PAGE_SIZE.shop });
       const result = await api("/api/shops?" + query);
       if (request !== state.shopRequest) return;
       state.shopTotal = result.total;
-      $("shop-count").textContent = "找到 " + result.total + " 家店铺";
+      $("shop-search").placeholder = result.total > PAGE_SIZE.shop ? "搜索本页店铺或商品" : "搜索店铺或商品";
       $("shop-list").replaceChildren();
       if (!result.items.length) {
-        empty($("shop-list"), "暂时没有符合条件的店铺", "试试其他校区、类别或更高一点的预算。");
+        $("shop-count").textContent = "共 0 家";
+        empty($("shop-list"), "暂时没有符合条件的店铺", "试试其他校区、类别或更高一点的预算。", {
+          text: "查看全部店铺",
+          run: () => $("filter-reset").click(),
+        });
       } else {
         result.items.forEach((shop, idx) => $("shop-list").append(shopCard(shop, idx)));
+        searchShops();
       }
       paginate("shop", state.shopPage, result.total);
     } catch (error) {
@@ -401,29 +435,23 @@
     const card = node("article", "shop-card");
     card.style.setProperty("--index", String(index));
     const art = node("div", "card-art");
-    art.dataset.category = shop.category;
-    art.append(
-      node("span", "art-label", "精选 · " + String(shop.id).padStart(2, "0")),
-      node("span", "campus-badge", shop.campus)
-    );
-    const glyphWrap = node("span", "card-glyph-wrap");
-    glyphWrap.setAttribute("aria-hidden", "true");
-    glyphWrap.append(categoryIcon(shop.category));
-    art.append(glyphWrap);
+    art.append(shopImage(shop), node("span", "campus-badge", shop.campus));
 
     const body = node("div", "card-body");
-    body.append(
-      node("span", "card-category", shop.category),
-      node("h3", "", shop.name),
-      node("p", "card-description", shop.description)
-    );
+    const heading = node("div", "card-heading");
+    heading.append(node("h3", "", shop.name), node("span", "card-category", shop.category));
+    const menu = menus[shop.id];
+    const preview = menu ? menu.map(([name]) => name).join(" · ") : shop.description;
+    card.dataset.search = [shop.name, shop.category, shop.campus, preview].join(" ").toLowerCase();
+    body.append(heading, node("p", "card-description", preview));
 
     const bottom = node("div", "card-bottom");
     const price = node("span", "price", money(shop.averagePrice));
     price.append(node("small", "", "/ 人均"));
-    const detail = node("button", "button secondary card-button", "看看优惠 ");
+    const detail = node("button", "card-button", "查看优惠");
+    detail.setAttribute("aria-label", "查看优惠 · " + shop.name);
     detail.type = "button";
-    detail.append(node("span", "arrow", "↗"));
+    detail.append(node("span", "arrow", "→"));
     detail.addEventListener("click", () => openShop(shop.id));
     bottom.append(price, detail);
     body.append(bottom);
@@ -439,8 +467,10 @@
     $("detail-body").hidden = true;
     $("detail-loading").hidden = false;
     $("detail-notice").hidden = true;
+    $("open-wallet").hidden = true;
     $("detail-loading").textContent = "正在读取店铺详情…";
     if (!$("shop-dialog").open) $("shop-dialog").showModal();
+    $("shop-dialog").scrollTop = 0;
     try {
       const shop = await api("/api/shops/" + id);
       if (request !== state.detailRequest || !$("shop-dialog").open) return;
@@ -458,6 +488,17 @@
   }
 
   function renderShop(shop) {
+    $("detail-art").replaceChildren(shopImage(shop));
+    const menu = menus[shop.id];
+    $("menu-section").hidden = !menu;
+    $("menu-items").replaceChildren();
+    if (menu) {
+      for (const [name, price] of menu) {
+        const item = node("li");
+        item.append(node("span", "", name), node("strong", "", "¥" + price));
+        $("menu-items").append(item);
+      }
+    }
     $("detail-labels").replaceChildren(node("span", "", shop.campus), node("span", "", shop.category));
     $("detail-title").textContent = shop.name;
     $("detail-description").textContent = shop.description;
@@ -474,7 +515,7 @@
     $("offer-pagination").hidden = true;
     try {
       const result = await api(
-        "/api/shops/" + shopId + "/vouchers?page=" + state.offerPage + "&size=" + PAGE_SIZE
+        "/api/shops/" + shopId + "/vouchers?page=" + state.offerPage + "&size=" + PAGE_SIZE.offer
       );
       if (request !== state.offerRequest || state.shop?.id !== shopId) return;
       state.offerTotal = result.total;
@@ -522,7 +563,11 @@
       await api("/api/vouchers/" + id + "/claims", { method: "POST", authenticated: true });
       if (epoch !== state.sessionEpoch) return;
       notice("优惠券已收好", "可前往“我的优惠券”查看领取记录与使用期限。");
-      await loadOffers();
+      if (button.isConnected && $("shop-dialog").open) {
+        $("open-wallet").hidden = false;
+        $("shop-dialog").scrollTop = 0;
+        await loadOffers();
+      }
       if (state.view === "wallet") await loadWallet();
     } catch (error) {
       if (epoch === state.sessionEpoch) showError(error);
@@ -573,7 +618,7 @@
     $("wallet-refresh").disabled = true;
     try {
       const result = await api(
-        "/api/me/vouchers?page=" + state.walletPage + "&size=" + PAGE_SIZE,
+        "/api/me/vouchers?page=" + state.walletPage + "&size=" + PAGE_SIZE.wallet,
         { authenticated: true }
       );
       if (request !== state.walletRequest) return;
@@ -632,13 +677,13 @@
     $("merchant-refresh").disabled = true;
     try {
       const result = await api(
-        "/api/merchant/shops?page=" + state.merchantPage + "&size=" + PAGE_SIZE,
+        "/api/merchant/shops?page=" + state.merchantPage + "&size=" + PAGE_SIZE.merchant,
         { authenticated: true }
       );
       if (request !== state.merchantRequest) return;
       state.merchantTotal = result.total;
       state.merchantShops = result.items;
-      $("merchant-count").textContent = "共 " + result.total + " 家店铺，包含已下线店铺";
+      $("merchant-count").textContent = "共 " + result.total + " 家";
       $("merchant-list").replaceChildren();
       if (!result.items.length) {
         empty($("merchant-list"), "当前账号还没有店铺", "演示项目的店铺由预设数据提供。");
@@ -657,7 +702,9 @@
           button.type = "button";
           button.setAttribute("aria-label", "管理店铺：" + shop.name);
           button.addEventListener("click", () => openMerchantShop(shop.id));
-          card.append(copy, button);
+          const art = node("div", "card-art");
+          art.append(shopImage(shop));
+          card.append(art, copy, button);
           $("merchant-list").append(card);
         });
       }
@@ -731,6 +778,33 @@
     $("offer-create-dialog").showModal();
   }
 
+  $("surprise").addEventListener("click", () => {
+    const choices = $("shop-list").querySelectorAll(".shop-card:not([hidden]) .card-button");
+    choices[Math.floor(Math.random() * choices.length)].click();
+  });
+
+  $("shop-search").addEventListener("input", searchShops);
+  $("clear-search").addEventListener("click", () => {
+    $("shop-search").value = "";
+    searchShops();
+    $("shop-search").focus();
+  });
+
+  for (const view of ["grid", "list"]) {
+    $(view + "-view").addEventListener("click", () => {
+      $("shop-list").classList.toggle("as-list", view === "list");
+      $("grid-view").setAttribute("aria-pressed", view === "grid");
+      $("list-view").setAttribute("aria-pressed", view === "list");
+    });
+  }
+
+  $("open-wallet").addEventListener("click", () => {
+    $("shop-dialog").close();
+    $("notice").hidden = true;
+    switchView("wallet");
+    window.scrollTo(0, 0);
+  });
+
   $("filter-form").addEventListener("submit", (event) => {
     event.preventDefault();
     try {
@@ -746,12 +820,21 @@
     }
   });
 
+  for (const filter of ["campus-filter", "category-filter"]) {
+    $(filter).addEventListener("change", () => $("filter-form").requestSubmit());
+  }
+
   $("filter-reset").addEventListener("click", () => {
     $("filter-form").reset();
     state.filters = {};
     state.shopPage = 1;
     loadShops();
   });
+
+  $("back-top").addEventListener("click", () => window.scrollTo(0, 0));
+  new IntersectionObserver(([entry]) => {
+    $("back-top").hidden = entry.isIntersecting;
+  }).observe(document.querySelector(".hero"));
 
   $("discover-tab").addEventListener("click", () => switchView("discover"));
   $("wallet-tab").addEventListener("click", () => switchView("wallet"));
@@ -771,12 +854,14 @@
       if (state[kind + "Page"] > 1) {
         state[kind + "Page"]--;
         loader();
+        if (kind === "shop") $("shop-section").scrollIntoView();
       }
     });
     $(kind + "-next").addEventListener("click", () => {
-      if (state[kind + "Page"] * PAGE_SIZE < state[kind + "Total"]) {
+      if (state[kind + "Page"] * PAGE_SIZE[kind] < state[kind + "Total"]) {
         state[kind + "Page"]++;
         loader();
+        if (kind === "shop") $("shop-section").scrollIntoView();
       }
     });
   }
