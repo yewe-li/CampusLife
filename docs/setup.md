@@ -51,7 +51,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, TRIGGER
 
 `VoucherIT` 会在**测试库**创建并删除临时触发器，故意使领取记录插入失败，以验证库存回滚。如果 MySQL 开启二进制日志且限制创建触发器，即使有 TRIGGER 权限也可能失败；可使用关闭 binlog 的独立本机测试实例，或由管理员在专用测试实例配置允许受信任的触发器创建。不要为通过测试给业务账号授予全局 SUPER，也不要未经评估更改共享/生产实例。
 
-不要手动复制建表 SQL 或反复执行种子 SQL：应用首次启动由 Flyway 自动执行。已有数据库会保留历史记录，并通过新迁移升级。开发种子是 V900；核销字段的新增迁移为 V901，不修改已经执行的 V1。
+不要手动复制建表 SQL 或反复执行种子 SQL：应用首次启动由 Flyway 自动执行。已有数据库会保留历史记录，并通过新迁移升级。V900 创建演示账号和首批店铺，V901 增加核销字段，V902 补充筛选索引，V903 追加店铺与优惠活动。已有自定义数据时，升级前请检查店铺编号 5–19 和优惠券编号 10001–10034 是否被占用。
 
 ### Redis：复用已有实例
 
@@ -129,9 +129,9 @@ Windows PowerShell 5.1 没有 `-MaskInput`，可通过 VS Code `.env` 运行，�
 | 单元测试结果 | `target/surefire-reports/` |
 | 集成测试结果 | `target/failsafe-reports/` |
 | verify 后的覆盖率 | `target/site/jacoco/index.html` |
-| 可执行 JAR | `target/campuslife-1.0.0.jar` |
+| 可执行 JAR | `target/campuslife-1.1.0.jar` |
 
-打包后，在已设置连接环境变量的终端使用 `java -jar target/campuslife-1.0.0.jar --spring.profiles.active=dev`。运行前停止占用 8080/8081 的其他开发实例，不要同时从 VS Code 和命令行重复启动。
+打包后，在已设置连接环境变量的终端使用 `java -jar target/campuslife-1.1.0.jar --spring.profiles.active=dev`。运行前停止占用 8080/8081 的其他开发实例，不要同时从 VS Code 和命令行重复启动。
 
 ## 6. 可选：真实浏览器流程检查
 
@@ -193,12 +193,12 @@ python3 scripts/local-services.py stop
 - **验证码功能不可用**：模拟码只在显式启用的 dev/test 模式开放；prod 没有真实短信供应商。
 - **重复领取/核销返回 409**：先查询已有记录；重启应用不是重置演示数据。
 - **Flyway 提示 MySQL 超出已测试范围**：当前依赖版本对 MySQL 8.4 有该提示；本地迁移测试结果以 [验证记录](verification.md) 为准，不等于上游官方兼容认证。
-- **切换 prod**：开发库已加载 V900 种子迁移，不能直接复用并只切 profile；应使用独立数据库和对应初始化方案。
+- **切换 prod**：开发库已加载演示数据迁移，不能直接复用并只切 profile；应使用独立数据库和对应初始化方案。
 - **GitHub CI**：workflow 配置不等于远程已通过；以仓库 Actions 中实际执行记录为准。
 
 `.env`、构建目录、运行日志和本机操作资料由 `.gitignore` 排除；源码、`.vscode`、Wrapper、文档与脱敏验证证据保留在仓库中。忽略文件不会删除本地内容，也不会自动移除已经进入 Git 历史的文件。
 
-## 9. 可选：Docker 容器一键运行
+## 9. Docker Compose 启动
 
 已有 Docker（Docker Desktop，或 macOS 上的 Colima + docker CLI）时，可以不装 JDK/MySQL/Redis 直接体验：
 
@@ -208,8 +208,10 @@ docker compose ps              # 三个容器均应为 Up / healthy
 docker compose down            # 停止；数据卷保留，down -v 才会删除
 ```
 
-- 入口与本机运行一致：<http://127.0.0.1:8080/>（演示页面）、`/docs`（Swagger）、8081 管理端口。
-- 容器使用 dev profile 和独立的 MySQL/Redis 容器，Flyway 首次启动自动建表并写入演示数据；默认账号密码见 `docker-compose.yml`，可用同名环境变量覆盖。
-- 本机已有 MySQL/Redis 占用 3306/6379 时，先停掉本地服务，或用一份临时 override 文件把这两个宿主端口改到别处（如 `13306:3306`），不要直接改仓库文件。
-- Docker Compose 会自动读取根目录 `.env` 中的 `DB_USER` / `DB_PASSWORD`；若已初始化过 `mysql_data` 卷后又修改了 `.env` 密码，需先执行 `docker compose down -v` 重建数据卷（会清空容器内演示数据）。
-- 容器链路的实测记录与已知边界见 [验证记录](verification.md)。
+检查 `docker compose logs app` 或打开 [健康检查](http://127.0.0.1:8081/actuator/health)。应用启动后访问 [演示页面](http://127.0.0.1:8080/) 和 [Swagger](http://127.0.0.1:8080/docs)。
+
+- Compose 只把 8080 和 8081 映射到宿主机的 `127.0.0.1`。MySQL 和 Redis 在容器网络中访问，不占用宿主机的 3306 或 6379。
+- 容器使用 dev 配置，Flyway 自动建表并写入虚构演示数据。全新克隆可以直接使用 Compose 的本地演示默认值，勿将这个配置用于公网部署。
+- Compose 会读取项目根目录的 `.env`。已有数据卷的账号密码应与初始化时一致。更改文件不会重设 MySQL 用户密码。遇到认证失败，先检查原配置并保留已有数据卷。
+
+容器链路的验证记录见 [验证说明](verification.md)。

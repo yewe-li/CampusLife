@@ -18,11 +18,11 @@ flowchart LR
     Claim --> Mapper
 ```
 
-Controller 接收参数，受保护入口调用 `AuthService.requireUser` 获取服务端身份；Service 集中业务规则与事务；Mapper 使用绑定参数执行 SQL。Redis 保存短期身份信息与可重建的公开详情，MySQL 保存业务事实。业务代码没有用内存集合替代持久化。
+Controller 接收参数，带 `@CurrentUser` 的参数由 `CurrentUserArgumentResolver` 调用 `AuthService.requireUser` 解析；Service 集中业务规则与事务；Mapper 使用绑定参数执行 SQL。Redis 保存短期身份信息与可重建的公开详情，MySQL 保存业务事实。业务代码没有用内存集合替代持久化。
 
 接口统一返回 `ApiResponse`。`RequestIdFilter` 生成请求编号，写入 MDC 和 `X-Request-Id`；登录、我的券、领券响应带 `Cache-Control: no-store`。异常处理把参数、权限、业务冲突和依赖故障映射成不同 HTTP 状态。
 
-`src/main/resources/static/` 中的 HTML、CSS、JavaScript 由同一 Spring Boot 应用提供，无单独 Node 构建或前端服务。页面通过同源 Fetch 调用 API，支持筛选、详情、模拟验证码登录、领取、我的券与商户编辑；价格录入由元转换为整数分，UTC 时间转换为浏览器本地时间。token 保存在标签页 sessionStorage，页面显示不替代后端权限检查。“商户工作台”仅对商户显示，通过自有列表管理在线与下线店铺，允许重新上线；同页提供模拟核销表单。独立管理弹窗先从受保护 GET 取得详情，跨商户 403 时不显示编辑表单。没有商户入驻或优惠活动发布后台。
+`src/main/resources/static/` 中的 HTML、CSS、JavaScript 由同一 Spring Boot 应用提供，无单独 Node 构建或前端服务。页面通过同源 Fetch 调用 API，支持筛选、详情、模拟验证码登录、领取、我的券与商户编辑；价格录入由元转换为整数分，UTC 时间转换为浏览器本地时间。token 保存在标签页 sessionStorage，页面显示不替代后端权限检查。“商户工作台”仅对商户显示，通过自有列表管理在线与下线店铺，允许重新上线；同页提供模拟核销表单。独立管理弹窗先从受保护 GET 取得详情，跨商户 403 时不显示编辑表单。商户可为名下店铺发布活动，`VoucherService.createOffer` 在同一个事务中写入活动和初始库存。没有开放商户入驻。
 
 ## 五张业务表
 
@@ -34,11 +34,11 @@ Controller 接收参数，受保护入口调用 `AuthService.requireUser` 获取
 | voucher_stock | 每张券的剩余/初始库存；主键为 voucher_id，约束 `0 <= stock <= initial_stock` |
 | voucher_orders | 领取记录；`UNIQUE(user_id,voucher_id)`、核销码唯一；保存领取时的 expires_at，以及 redeemed_at / redeemed_by |
 
-外键维护关联，检查约束维护角色、状态、金额和日期基本边界。应用规则仍需独立校验，不能把“有表约束”当作已完成整个业务。`voucher_orders` 名称中的 orders 表示免费券领取记录，没有支付流水或退款语义。记录状态为 `ISSUED` / `REDEEMED`；核销时间与操作者必须随状态一起写入。过期通过期限判断，不会由定时任务自动写成第三种状态。V901 新迁移增加核销字段和一致性约束，保留既有 V1/V900 与历史领取记录。
+外键维护关联，检查约束维护角色、状态、金额和日期基本边界。应用规则仍需独立校验，不能把“有表约束”当作已完成整个业务。`voucher_orders` 名称中的 orders 表示免费券领取记录，没有支付流水或退款语义。记录状态为 `ISSUED` / `REDEEMED`；核销时间与操作者必须随状态一起写入。查询个人券时根据使用期限计算 `EXPIRED`，数据库不写入第三种状态。V901 新迁移增加核销字段和一致性约束，保留既有 V1/V900 与历史领取记录。
 
 金额使用整数分。`Clock.systemUTC()`、JDBC 连接时区、MySQL 会话时区按 UTC 对齐；`DATETIME(6)` 本身没有时区，Java `LocalDateTime` 也没有，双方遵守同一 UTC 约定。领取时刻截断到微秒，匹配数据库精度；领取有效窗口是 `[claimStart, claimEnd)`，并要求早于 useEnd。
 
-Flyway 管理结构版本；dev/test 额外加载虚构种子数据，prod 不自动插入演示种子。Flyway 的迁移历史表是工具元数据。开发库已执行 V900，不能直接切换 prod profile 复用该库，因为 prod 不加载对应的 dev 迁移位置；应使用独立数据库和明确的迁移、初始化方案。
+Flyway 管理结构版本；dev/test 额外加载虚构种子数据，prod 不自动插入演示种子。Flyway 的迁移历史表是工具元数据。开发库会执行 V900、V903，不能直接切换 prod profile 复用该库，因为 prod 不加载对应的 dev 迁移位置；应使用独立数据库和明确的迁移、初始化方案。
 
 当前 Flyway 11.7.2 对 MySQL 8.4 启动时有超出已测试数据库版本范围的提示。本机结构迁移和真实集成验证已通过，但这属于本地验证结果，不是官方兼容性认证，具体证据见 [验证记录](verification.md)。
 
@@ -63,6 +63,7 @@ Flyway 管理结构版本；dev/test 额外加载虚构种子数据，prod 不�
 | 索引 | 目的与限制 |
 | --- | --- |
 | shops `(status,campus,category,average_price,id)` | 为常见等值筛选和预算范围缩小扫描范围；省略中间列时利用情况会变化，不能保证顺便满足所有排序 |
+| shops `(status,category,average_price,id)` 和 `(status,average_price,id)` | V902 增加，供不指定校区或仅限定预算的查询使用 |
 | shops `(merchant_id)` | 支持按商户归属访问 |
 | vouchers `(shop_id,status,claim_end)` | 缩小店铺有效活动候选集，其他时间条件仍需过滤 |
 | voucher_orders `(user_id,created_at DESC,id DESC)` | 支持个人记录的稳定倒序查询 |
@@ -82,7 +83,7 @@ Redis 读失败时直接查库，并跳过本次回填；写缓存失败仍返�
 
 通过 `TransactionSynchronization.afterCommit` 在成功提交后删除详情缓存。数据库回滚不删除缓存；提交后删除失败只记录告警和 fallback 指标，不能把已经完成的数据库修改虚报为失败。
 
-这里提供的是有限的最终一致性：并发旧读可能在删除后重新填入旧值，Redis 删除可能失败，读请求也可能在事务提交前取得旧缓存。TTL 提供后续恢复机会，**没有承诺任意时刻强一致，也没有严格保证修改后多少毫秒内所有读取都刷新**。当前未实现延迟双删、更新事件、缓存版本门禁或热点互斥重建。
+这里提供的是有限的最终一致性：并发旧读可能在删除后重新填入旧值，Redis 删除可能失败，读请求也可能在事务提交前取得旧缓存。TTL 提供后续恢复机会，**没有承诺任意时刻强一致，也没有严格保证修改后多少毫秒内所有读取都刷新**。同一进程内并发回源同一家店时，`ShopService.loadDetailSingleFlight` 用 `CompletableFuture` 共享进行中的查询。它不协调不同应用实例，也不能排除并发写入导致的旧值回填。
 
 ## 领券事务与并发规则
 

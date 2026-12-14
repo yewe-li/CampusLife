@@ -1,82 +1,71 @@
-# CampusLife · 校园优惠平台
+# CampusLife · Spring Boot 校园抢券实战
 
-面向 Java 后端学习的校园优惠项目：学生按校区、类别和预算找店、领取限量免费券；商户管理自己的店铺并核销有效券。使用 Spring Boot 单体应用、真实 MySQL 和 Redis，附带无需单独构建的 HTML/CSS/JavaScript 演示页面。
+[![构建与测试](https://github.com/yewe-li/CampusLife/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/yewe-li/CampusLife/actions/workflows/verify.yml)
+[快速启动](#在本机运行) · [并发测试源码](src/test/java/com/campuslife/voucher/VoucherIT.java) · [23 轮 k6 压测](docs/benchmark.md) · [从零读代码](docs/learning-guide.md)
 
-本项目是**参考课程业务思路、在 AI 协助下实现和验证的学习参考工程**。代码与测试的存在不等于学习者已经独立掌握；个人贡献应以实际理解、修改和验证记录为准。演示数据均为虚构，没有真实运营数据或生产吞吐结论。
+**64 人抢 20 张券，怎么证明只发出了 20 张？** CampusLife 用 Java 21、Spring Boot 3、MyBatis、MySQL 和 Redis 实现从找店、领券到商户核销的完整流程。你可以在浏览器里走一遍，也可以直接读测试，看数据库里最后留下了什么。
 
-[快速运行](docs/setup.md) · [从零学习解析](docs/learning-guide.md) · [架构与取舍](docs/architecture.md) · [验证记录](docs/verification.md) · [压测基线](docs/benchmark.md)
+A runnable Spring Boot project for exploring concurrent coupon claims, transaction rollback and one-time redemption with real MySQL and Redis.
 
-![CampusLife 发现好店页面](docs/images/discover.png)
+![CampusLife 首页，可按店名、商品、校区和预算查找校园周边店铺](docs/images/discover.png)
+
+## 在本机运行
+
+安装 Docker 和 Compose 后执行以下命令。首次构建需要下载镜像和 Maven 依赖。
+
+```sh
+git clone https://github.com/yewe-li/CampusLife.git
+cd CampusLife
+docker compose up --build -d
+```
+
+等 [健康检查](http://127.0.0.1:8081/actuator/health) 返回 `UP`，打开 [校园首页](http://127.0.0.1:8080/) 或 [Swagger 接口文档](http://127.0.0.1:8080/docs)。用 `docker compose down` 停止容器，数据卷会保留。已有 JDK 21、MySQL 8.4 和 Redis 的读者可按 [本地运行指南](docs/setup.md) 用 Maven 或 VS Code 启动。
+
+### 试一次领券和核销
+
+1. 在首页搜「拿铁」，筛选东校区。预算填 18 元可以找到课间咖啡，改成 17.99 元再筛选就找不到了。
+2. 把预算调回 18 元。点「演示登录」，选林同学，获取模拟码并登录。打开课间咖啡，领取「咖啡满20减5」，到「我的优惠券」复制核销码。
+3. 退出后切换到东校区商户，在「商户工作台」核销。再次提交同一个码会收到 `409 ALREADY_REDEEMED`。想验证权限，可以在首次核销前先用西校区商户试一次。
 
 <details>
-<summary>查看商户工作台</summary>
+<summary>查看店铺详情、优惠券和商户工作台</summary>
 
-![商户管理在线与下线店铺，并模拟核销](docs/images/merchant.png)
+![课间咖啡的菜单和两档优惠](docs/images/offers.png)
+
+![商户查看名下店铺、发布优惠并模拟核销](docs/images/merchant.png)
 
 </details>
 
-## 可以体验什么
+全新演示库有 18 家营业店铺、36 个有效优惠活动。54 项商品和服务的名称与参考价由前端展示，关键词搜索仅匹配当前页。校区、类别和人均预算由后端筛选。商户可以修改自有店铺、上下线和发布优惠。重启会保留库存和领取记录。
 
-| 场景 | 实现与边界 |
-| --- | --- |
-| 找店 | 校区、类别、预算筛选，分页，在线店铺详情；金额使用整数分 |
-| 登录 | 预设账号获取模拟验证码，Redis 固定期限会话，退出登录；没有真实短信和开放注册 |
-| 领券 | 条件扣库存、事务写领取记录、数据库唯一约束维护一人一券；无支付流程 |
-| 我的券 | 仅查询自己的记录、核销码（支持一键复制）、到期状态（`EXPIRED`）与核销时间 |
-| 商户管理 | 查看自己的在线/下线店铺，修改名称、均价和状态；支持为名下店铺发布新优惠活动；角色、归属、版本同时校验 |
-| 到店核销 | 本店商户凭核销码执行一次状态变更，拒绝越权、过期与重复核销；不检查消费订单或实付金额 |
+## 看懂抢券的三个实验
 
-尚未实现：商户自助入驻、支付退款、评价、真实短信、完整运营后台与云部署。`prod` 关闭模拟码和 Swagger，但未接入短信供应商，不能直接当作生产上线方案。
+[VoucherIT](src/test/java/com/campuslife/voucher/VoucherIT.java) 通过 HTTP 访问应用，使用真实 MySQL 和 Redis。每个实验都会检查响应和数据库结果。
 
-## 快速开始
+| 实验 | 如何判断结果正确 | 实现位置 |
+| --- | --- | --- |
+| 32 个工作线程代表 64 个用户抢 20 张券 | 20 次成功、44 次售罄。库存为 0，20 条记录对应 20 个不同用户 | [库存条件更新](src/main/java/com/campuslife/voucher/VoucherMapper.java) |
+| 同一用户并发请求 32 次 | 只成功 1 次，其余 31 次返回已领取。库存从 100 变成 99 | [用户与券的联合唯一约束](src/main/resources/db/migration/V1__business_schema.sql) |
+| 扣库存后让 MySQL 拒绝插入领取记录 | 请求失败后库存仍为 100，领取记录为 0。解除故障后可以重新领取 | [独立事务边界](src/main/java/com/campuslife/voucher/VoucherClaimTransaction.java) |
 
-前置条件：**JDK 21、MySQL 8.4、Redis 独立实例**。Maven 可复用已有安装，也可使用仓库 Wrapper；Wrapper 固定 Maven 3.9.16，首次从 Maven Central 下载并校验。运行 Java 应用和演示页面无需 Node.js；可选浏览器测试另需 Node.js 20+ 与 Python 3。
+一个容易漏掉的细节是**扣库存失败后为什么还要查一次领取记录**。同一用户的两个请求都可能通过第一次查重。如果第一个请求刚好拿走最后一张，第二个请求等到行锁释放时，库存已经为 0。此时再查一次，才能把「你已经领到」和「别人领完了」区分开。详见 [READ COMMITTED 下的处理](src/main/java/com/campuslife/voucher/VoucherClaimTransaction.java) 和 [事务时序图](docs/architecture.md#领券事务与并发规则)。
 
-在下载或克隆后的项目根目录执行：
+### 一张热点券与 50 张分散券
 
-```sh
-# 单元测试：只需 JDK 21 和可用的 Maven 依赖，无需数据库或 .env
-./mvnw test
+在 2026 年 11 月的单机对照实验中，目标速率同为 1,600 请求/秒、持续 30 秒。单张热点券的 MySQL 行锁等待计数增加了 694 次，分散到 50 张券时增加了 0 次。两组都达到预设标准，测试范围内没有测到容量上限。这个结果只描述该机器和配置下的观察。
 
-# 准备本地连接配置；已有 .env 时保留原文件
-cp -n .env.example .env
-```
+[实验条件与局限](docs/benchmark.md) · [原始记录](bench/results/2026-11-17) · [复现步骤](bench/README.md) · [k6 脚本](bench/k6/claim-rate.js)
 
-按 [运行指南](docs/setup.md) 创建开发/测试库、填写本机凭据并启动 MySQL/Redis。之后有三种启动方式：
+## 继续读源码
 
-- **VS Code**：打开整个根目录，安装 Java 扩展包，选择调试配置 `CampusLife (dev)`，按 **F5**；配置会读取 `.env`。按 **Shift+F5** 停止 Java 应用。
-- **macOS/Linux 命令行**：运行 `sh scripts/dev.sh run`。Windows 的 Wrapper 与配置方法见运行指南。
-- **Docker 一键体验（可选）**：运行 `docker compose up --build -d`，详见 [运行指南第 9 节](docs/setup.md#9-可选docker-容器一键运行)。
+- [身份与权限](src/main/java/com/campuslife/auth/CurrentUserArgumentResolver.java)　Spring MVC 从 Redis 会话解析用户，商户操作再检查角色和店铺归属。
+- [店铺缓存与乐观锁](src/main/java/com/campuslife/shop/ShopService.java)　同一进程合并对同一家店的并发回源请求。修改时校验版本，提交后删除详情缓存。
+- [到店核销](src/main/java/com/campuslife/voucher/VoucherRedemptionService.java)　取得行锁后再读时间，核对有效期和商户归属，避免等待期间过期的券被核销。
 
-| 入口 | 默认地址 |
-| --- | --- |
-| 演示页面 | <http://127.0.0.1:8080/> |
-| Swagger UI（dev） | <http://127.0.0.1:8080/docs> |
-| 依赖健康检查 | <http://127.0.0.1:8081/actuator/health> |
-| Prometheus 指标 | <http://127.0.0.1:8081/actuator/prometheus> |
+[架构与取舍](docs/architecture.md) · [本地验证记录](docs/verification.md) · [各模块的学习顺序](docs/learning-guide.md)
 
-默认仅监听本机。发布 GitHub 仓库不会自动发布网站或启动后端。
-
-演示账号：普通用户 `13800000001`、`13800000002`；东校区商户 `13900000001`（店铺 1、3）；西校区商户 `13900000002`（店铺 2、4）。验证码由演示页面申请，不存在固定通用验证码。Flyway 首次插入示例数据，重启不会重置库存、店铺状态或领取记录。
-
-## 三个核心设计
-
-1. **身份和权限分开。** token 对应 Redis 服务端会话；商户读取和修改都限定自己的店铺。个人领券记录的用户 ID 来自认证结果，不相信客户端传来的身份。
-2. **数据库维护权益规则。** 条件 UPDATE 防库存负数，联合唯一约束防重复领取，事务保证扣库存和新增记录同时成功或回滚。核销以状态、归属和到期时间共同约束一次状态变更。
-3. **公开缓存允许短暂旧值。** 店铺详情采用 Cache Aside、空值缓存、TTL 抖动和提交后失效；缓存故障可查数据库。身份验证依赖 Redis，故障时拒绝受保护操作。没有承诺缓存强一致。
-
-```mermaid
-flowchart LR
-    UI[演示页面 / HTTP 调用方] --> API[Controller：参数与身份]
-    API --> Service[Service：权限与业务事务]
-    Service --> Mapper[MyBatis Mapper]
-    Mapper --> DB[(MySQL：五张业务表)]
-    Service --> Redis[(Redis：验证码 / 会话 / 公开缓存)]
-```
-
-Java 21 · Spring Boot 3.5.16 · MyBatis Starter 3.0.5 · MySQL 8.4 / InnoDB · Redis · Flyway · JUnit 5 / Mockito · Actuator / Micrometer。精确依赖见 [pom.xml](pom.xml)。
-
-## API 概览
+<details>
+<summary>展开 HTTP 接口清单</summary>
 
 业务响应统一为 `{code,message,data,requestId}`；受保护接口使用 `Authorization: Bearer <token>`。金额为分，数据库与 API 时间约定为 UTC。
 
@@ -95,7 +84,11 @@ Java 21 · Spring Boot 3.5.16 · MyBatis Starter 3.0.5 · MySQL 8.4 / InnoDB · 
 
 核销成功返回 `REDEEMED` 与 `redeemedAt`，不返回完整核销码或用户身份。过期和重复核销分别返回 409 `VOUCHER_EXPIRED` / `ALREADY_REDEEMED`。接口完整字段及错误响应可在本地 Swagger 查看。
 
+</details>
+
 ## 测试与打包
+
+本地发布前验证通过了 70 项单元测试、40 项集成测试和 12 个浏览器场景。远端结果见 [GitHub Actions](https://github.com/yewe-li/CampusLife/actions/workflows/verify.yml)。
 
 ```sh
 ./mvnw test                    # 单元测试，无需 .env / MySQL / Redis
@@ -105,35 +98,14 @@ sh scripts/dev.sh test         # 真实 HTTP / MySQL / Redis 集成验证
 npm run test:e2e
 ```
 
-集成测试会重置专用的 `campuslife_test` 数据库和 Redis DB 1 下的 `campuslife:test:` 前缀。测试保护在 Flyway 前验证连接目标；不要在测试库保存有价值的数据。报告目录为 `target/surefire-reports/`、`target/failsafe-reports/` 和 `target/site/jacoco/`，可执行包为 `target/campuslife-1.0.0.jar`。
+集成测试会重置专用的 `campuslife_test` 数据库和 Redis DB 1 下的 `campuslife:test:` 前缀。测试保护在 Flyway 前验证连接目标；不要在测试库保存有价值的数据。报告目录为 `target/surefire-reports/`、`target/failsafe-reports/` 和 `target/site/jacoco/`，可执行包为 `target/campuslife-1.1.0.jar`。
 
 可选 Playwright 浏览器检查使用独立测试应用和真实 MySQL/Redis，覆盖页面业务流程；运行方法与清理范围见 [运行指南](docs/setup.md)。不要与 Maven 集成测试并行执行，因为两者使用同一个专用测试库。
 
-[验证记录](docs/verification.md) 区分执行日期、代码版本、历史结果与限制；抢券压测基线与 23 轮实测分析见 [压测基线](docs/benchmark.md)（本机同机指标不作为生产 QPS）。仓库提供 [GitHub Actions](.github/workflows/verify.yml)，是否远程通过以实际 workflow run 为准。
+## 项目边界与来源
 
-- **2026-10-03 基线与远端 CI**：**68 项单元测试、38 项真实服务集成测试、12 个浏览器场景通过**；首次 [GitHub Actions](https://github.com/yewe-li/CampusLife/actions/runs/37134329039) 在 Ubuntu 环境通过相同数量测试。
-- **2026-11-17 ～ 2026-11-18 增量与收口验证**：完成容器链路 10 项业务检查与 23 轮 k6 抢券基线压测（全部通过正确性核对）；最新本地全量回归通过 **70 项单元测试、40 项真实服务集成测试、12 个浏览器场景**。完整环境与边界见验证记录。
+演示账号和店铺均为虚构数据。系统使用模拟验证码，核销只记录券的使用状态，不校验实付金额。项目没有接入真实短信、商品库存、支付或退款。请在本地运行演示环境。
 
-## 代码与阅读顺序
+项目参考 [黑马点评 / Redis 课程](https://www.bilibili.com/video/BV1cr4y1671t/) 和 [JavaWeb / Tlias](https://www.bilibili.com/video/BV1yGydYEE3H/)，在 AI 协助下实现与验证。项目插画由 AI 生成。更多背景见 [项目思路与设计理由](CampusLife项目思路与设计理由.md)。本仓库尚未声明许可证。
 
-```text
-src/main/java/com/campuslife/
-  auth/       验证码、会话与身份
-  shop/       公开查询、商户管理、缓存
-  voucher/    领券、个人权益、核销
-  common/     响应、异常、请求编号
-src/main/resources/
-  db/         Flyway 迁移与虚构示例数据
-  static/     演示页面
-src/test/     单元测试、真实服务集成测试与测试保护
-scripts/      运行与验证入口
-docs/         学习、架构、运行、验证说明
-```
-
-初次学习先读 [学习解析第 1～4 节](docs/learning-guide.md)，跟踪 `ShopController → ShopService → ShopMapper`；再读登录、领券和核销事务。[面试讲解](docs/interview.md) 和 [简历参考](docs/resume.md) 应在独立理解与练习之后使用。
-
-## 来源与后续方向
-
-业务思路参考 [黑马点评 / Redis 课程](https://www.bilibili.com/video/BV1cr4y1671t/)，Web 分层学习参考 [JavaWeb / Tlias](https://www.bilibili.com/video/BV1yGydYEE3H/)。详细设计来源与取舍保留在 [项目思路与设计理由](CampusLife项目思路与设计理由.md)。校园筛选、商户权限、事务规则与验证实现，应结合实际改动说明贡献。
-
-后续可做：Redis Lua 预扣减 + 异步落库与压测对比、可复现的大数据量 SQL 优化实验、扩展浏览器流程覆盖、Linux 部署与回滚。以上不算已实现能力。仓库尚未声明项目许可证；课程和第三方依赖各自的权利与许可仍需遵守。
+使用中遇到问题，欢迎在 [Issues](https://github.com/yewe-li/CampusLife/issues) 留下运行环境、复现步骤和预期结果。请先去除密码、令牌和核销码。
