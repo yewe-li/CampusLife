@@ -30,7 +30,7 @@
 
 ```sh
 python3 -B scripts/local-services.py start      # 确认 MySQL 和 Redis 在运行
-./mvnw -B -ntp package                          # 生成 target/campuslife-1.0.0.jar
+./mvnw -B -ntp package                          # 生成 target/campuslife-1.1.0.jar
 python3 -B bench/benchctl.py setup              # 建 campuslife_bench 并授权给 DB_USER
 sh bench/run-app.sh                             # 第一次启动时 Flyway 建表，并写入演示数据
 python3 -B bench/benchctl.py seed --users 150000
