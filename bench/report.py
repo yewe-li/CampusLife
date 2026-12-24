@@ -122,7 +122,7 @@ def table(rows):
     optional = [(key, title) for key, title in (('successP99', '成功 P99'), ('soldOutP99', '售罄 P99'))
                 if any(r['values'][key] is not None for r in rows)]
     headers = ['目标 rps', '实际 rps', '轮数', '请求', '成功', '售罄', '重复领取', '错误', '丢弃', 'P50', 'P95', 'P99',
-               *[title for _, title in optional], 'P99 范围', '行锁等待', '平均等待', '峰值排队', '池超时', '峰值忙线程',
+               *[title for _, title in optional], 'P99 范围', '行锁等待', '平均等待', 'pending 采样峰值', '池超时', '峰值忙线程',
                'CPU 应用', 'CPU MySQL', 'CPU 压测', '结果']
     lines = ['| ' + ' | '.join(headers) + ' |', '|' + ' --- |' * len(headers)]
     for row in rows:
@@ -131,7 +131,7 @@ def table(rows):
         cells = [row['rate'], number(v['achieved'], 1), row['count'], number(v['requests']), number(v['success']),
                  number(v['soldOut']), number(v['already']), number(v['errors']), number(v['dropped']),
                  number(v['p50'], 1), number(v['p95'], 1), number(v['p99'], 1),
-                 *[number(v[key], 1) for key, _ in optional], spread, number(v['lockWaits']),
+                 *[number(v[key], 1) for key, _ in optional], spread, number(v['lockWaits'], 1),
                  number(v['lockWaitMs'], 2), number(v['peakPending']), number(v['poolTimeouts']),
                  number(v['peakBusy']), number(v['cpuApp']), number(v['cpuMysql']), number(v['cpuLoad']), verdict(row)]
         lines.append('| ' + ' | '.join(str(cell) for cell in cells) + ' |')
@@ -142,6 +142,11 @@ def environment_warnings(rounds, warnings):
     commits = {r['meta']['git']['commit'] for r in rounds}
     if len(commits) > 1:
         warnings.append(f'这些轮次来自 {len(commits)} 个不同的提交，彼此不一定可比')
+    jars = {r['meta'].get('jarSha256') for r in rounds}
+    if None in jars:
+        warnings.append('部分轮次没有启动时的 JAR 摘要，无法确认构建产物一致')
+    if len(jars - {None}) > 1:
+        warnings.append('这些轮次使用了不同的 JAR，请核对版本后再比较')
     dirty = [r['info']['label'] for r in rounds if r['meta']['git']['dirty']]
     if dirty:
         warnings.append(f'{len(dirty)} 轮运行时有未提交的改动，提交号不能完全代表当时的代码')

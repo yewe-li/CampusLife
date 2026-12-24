@@ -124,6 +124,18 @@ def take_sample(started, pids):
     return sample
 
 
+def launch_metadata(process):
+    # Extra JVM and Spring arguments can contain credentials. Save only known public settings.
+    flags = (process or '').split()
+    digest = next((arg.split('=', 1)[1] for arg in flags
+                   if re.fullmatch(r'-Dcampuslife[.]bench[.]jarSha256=[0-9a-f]{64}', arg)), None)
+    return {
+        'jarSha256': digest,
+        'appSettings': [arg for arg in flags if re.fullmatch(
+            r'-Xm[sx]\d+[kKmMgG]?|--spring[.]datasource[.]hikari[.]maximum-pool-size=\d+', arg)],
+    }
+
+
 def metadata(args, command, app_pid):
     variables = dict(mysql('SHOW GLOBAL VARIABLES WHERE Variable_name IN ('
                            + ','.join(f"'{v}'" for v in VARIABLES) + ');', database=None))
@@ -133,8 +145,7 @@ def metadata(args, command, app_pid):
         'label': args.label,
         'command': command,
         'git': git_revision(),
-        # The app's own command line records heap, JFR and Spring overrides such as the pool size.
-        'appCommandLine': command_output('ps', '-o', 'command=', '-p', str(app_pid)),
+        **launch_metadata(command_output('ps', '-ww', '-o', 'command=', '-p', str(app_pid))),
         'hardware': {key: command_output('sysctl', '-n', key)
                      for key in ('hw.model', 'machdep.cpu.brand_string', 'hw.ncpu', 'hw.memsize')},
         'os': command_output('sw_vers'),

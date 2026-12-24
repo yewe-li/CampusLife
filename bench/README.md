@@ -2,6 +2,10 @@
 
 为抢券流程建立压测基线所用的样板：独立压测库、造数、提前登录、每轮重置、指标采集、k6 抢券脚本（[claim-rate.js](k6/claim-rate.js)）和正确性核对。实验假设、结果与结论分析见 [docs/benchmark.md](../docs/benchmark.md) 与文末实测状态。
 
+## 只读复核，不启动服务
+
+在仓库根目录执行 `python3 -B bench/check_baseline.py`，仅需 Python 标准库。预期看到 23 轮通过，任何缺轮、逐券账实不符或未识别的响应都会返回非零状态。脚本只针对已归档的 2026-11-17 矩阵。下面的实测流程会写入专用环境，阅读历史数据无需执行。
+
 ## 与开发和测试数据隔离
 
 | 资源 | 压测 | 开发 | 集成测试 |
@@ -40,7 +44,7 @@ python3 -B bench/prepare_tokens.py --users 150000
 
 另装 k6（Homebrew，或官方 release 的单文件二进制，记得校验 SHA256）。
 
-**账号数量**：每个“用户 + 券”组合只能领一次，所以一轮里每个请求都要用一个新用户，每轮开始前领取记录会被清空，账号可以重复使用。一轮最多需要“速率 × 时长”个账号，1600 rps 跑 30 秒是 4.8 万；15 万账号留足了继续加压的余量。constant-arrival-rate 在时长边界可能多出 1～2 次迭代，token 按“速率 × 时长 + 少量余量（如 100）”准备，否则脚本会在最后一刻因账号不足中止。token 不够时 `run_matrix.py` 开跑前就会报错。
+**账号数量**：每个“用户 + 券”组合只能领一次，所以一轮里每个请求都要用一个新用户，每轮开始前领取记录会被清空，账号可以重复使用。一轮计划需要“速率 × 时长”个账号，1600 rps 跑 30 秒是 4.8 万；15 万账号留足了继续加压的余量。constant-arrival-rate 在时长边界可能多出 1～2 次迭代，token 按“速率 × 时长 + 少量余量（如 100）”准备，否则脚本会在最后一刻因账号不足中止。token 不够时 `run_matrix.py` 开跑前就会报错。
 
 **数据布局**：账号 n（从 1 开始）的 id 是 `100000 + n`，手机号是 `170` 加 8 位的 n。`tokens.json` 是一个数组，第 k 个元素（从 0 开始）属于账号 `k + 1`。热点券是 `1001`，分散券是 `2001` 到 `2050`，都挂在在线的 1 号店。
 
@@ -51,21 +55,22 @@ python3 -B bench/prepare_tokens.py --users 150000
 **每个速率单独跑一轮**，不要在一次 k6 运行里逐档加压：否则 k6 的汇总只有整轮的 P99，MySQL 差值和最慢 SQL 也会把各档混在一起。
 
 ```sh
-# S1 抢购瞬间：5 秒内涌入 5000 个请求，库存 1000，必须正好存下 1000 条记录
-python3 -B bench/run_matrix.py --name s1 --rates 1000 --duration 5 --stock 1000 --expect-claims 1000 \
+RUN=$(date -u +%Y%m%dT%H%M%SZ)  # 新名称，避免跳过与历史同名的轮次
+# S1 抢购瞬间：5 秒内计划 5000 个请求，库存 1000，必须正好存下 1000 条记录
+python3 -B bench/run_matrix.py --name "s1.$RUN" --rates 1000 --duration 5 --stock 1000 --expect-claims 1000 \
   --repeats 3 --env BENCH_MODE=hot -- k6 run bench/k6/claim-rate.js
 
 # S2a 单张热门券 / S2b 分散到 50 张券：先每档跑 1 次找拐点
-python3 -B bench/run_matrix.py --name s2a --rates 100,200,400,800,1200,1600 --stock 1000000 \
+python3 -B bench/run_matrix.py --name "s2a.$RUN" --rates 100,200,400,800,1200,1600 --stock 1000000 \
   --env BENCH_MODE=hot -- k6 run bench/k6/claim-rate.js
-python3 -B bench/run_matrix.py --name s2b --rates 100,200,400,800,1200,1600 --stock 1000000 \
+python3 -B bench/run_matrix.py --name "s2b.$RUN" --rates 100,200,400,800,1200,1600 --stock 1000000 \
   --env BENCH_MODE=spread -- k6 run bench/k6/claim-rate.js
 
 # 看结果
-python3 -B bench/report.py --name s2a --name s2b --out bench/results/s2-summary.md
+python3 -B bench/report.py --name "s2a.$RUN" --name "s2b.$RUN" --out "bench/results/s2-$RUN.md"
 
 # 找到拐点后，换一个名字，只在拐点附近重复 3 次，并比较连接池大小
-python3 -B bench/run_matrix.py --name s2a.knee --rates 800,1200 --pools 8,16,32,64 --repeats 3 --stock 1000000 \
+python3 -B bench/run_matrix.py --name "s2a.knee.$RUN" --rates 800,1200 --pools 8,16,32,64 --repeats 3 --stock 1000000 \
   --env BENCH_MODE=hot -- k6 run bench/k6/claim-rate.js
 ```
 
@@ -84,14 +89,14 @@ python3 -B bench/run_matrix.py --name s2a.knee --rates 800,1200 --pools 8,16,32,
 
 | 文件 | 内容 |
 | --- | --- |
-| `meta.json` | 提交号及是否有未提交改动、应用启动命令（含堆大小和连接池参数）、硬件、系统、电源状态、MySQL 关键变量、Redis 版本和内存、k6 版本 |
+| `meta.json` | 提交号及是否有未提交改动、启动前 JAR 的 SHA-256 与选取的堆和连接池参数、硬件、系统、电源状态、MySQL 关键变量、Redis 版本和内存、k6 版本 |
 | `mysql.json` | `Innodb_row_lock_waits`、`Innodb_row_lock_time`、`Com_commit`、fsync 次数等计数器的本轮差值，以及本轮最慢的 15 条 SQL（按语句模板汇总） |
 | `samples.csv` | 每秒一行：Hikari 的 active、pending、超时数、最长获取连接时间，Tomcat 忙线程数，GC 累计时间，MySQL 正在运行的线程数和当前行锁等待数，以及各进程的 CPU 和内存 |
 | `k6-summary.json` | 由你的 k6 脚本写出（见下文） |
 | `verify.json` | `verify --out` 的输出 |
 | `round.json` | `run_matrix.py` 写入的本轮参数：场景名、连接池、速率、第几次重复、库存等 |
 
-日期按 UTC 计算，北京时间早上 8 点前跑的结果会落在前一天的目录里。结果文件都很小，可以作为证据提交；`.jfr`、应用日志和 `.tokens/` 不提交。
+日期按 UTC 计算，北京时间早上 8 点前跑的结果会落在前一天的目录里。提交前需核对命令参数与元数据，避免记录凭据。`.jfr`、应用日志和 `.tokens/` 不提交。
 
 ## k6 脚本约定
 
@@ -112,6 +117,8 @@ python3 -B bench/run_matrix.py --name s2a.knee --rates 800,1200 --pools 8,16,32,
 - 可选的 `Trend`：`claim_latency_success` 和 `claim_latency_sold_out`。有的话 `report.py` 会多列出成功和售罄各自的 P99，S1 判断 H5 时要用。
 - 如果数据库里的记录数比 k6 统计的成功数多，`verify` 会报告 `committedWithoutClientSuccess`，意思是服务端已经提交，但客户端没收到成功响应。这是值得写进报告的现象，不算数据错误。反过来 k6 统计的比数据库多，就是错误。
 
+新采集器从 run-app.sh 注入的 JVM 属性记录 jarSha256。缺少属性时记为 null，不能据此断言两次构建一致。旧记录包含启动命令，不回填摘要。摘要识别构建产物，不能证明工作区与构建内容一致。重新实验请先提交代码和实验计划，干净构建并使用新场景名。
+
 ## 读结果时要注意
 
 - **电源**：`meta.json` 会记录电源状态。务必插电跑，并关掉低电量模式；电池供电或长时间满载降频都会让结果不可比。
@@ -131,4 +138,4 @@ python3 -B bench/benchctl.py clear-sessions       # 删除 Redis DB 2 里的压�
 
 ## 实测状态
 
-2026-11-17 已完成正式压测：S1 抢购瞬间 ×3、S2a/S2b 速率矩阵各 6 档、连接池对比 ×8，共 23 轮全部通过正确性核对。跑前预注册的 H1–H5、达标线、结果表、瓶颈证据与局限见 [docs/benchmark.md](../docs/benchmark.md)；原始证据在 `bench/results/2026-11-17/`，汇总在 `bench/results/s2-summary.md` 与 `s2a-pools-summary.md`。1600 rps 内未观测到拐点；更高压测速率、更大库存或更慢存储下的行为尚未测试。
+2026-11-17 已完成正式压测：S1 抢购瞬间 ×3、S2a/S2b 速率矩阵各 6 档、连接池对比 ×8，共 23 轮全部通过正确性核对。历史报告记录的 H1–H5、达标线、结果表、瓶颈证据与局限见 [docs/benchmark.md](../docs/benchmark.md)；原始证据在 `bench/results/2026-11-17/`，汇总在 `bench/results/s2-summary.md` 与 `s2a-pools-summary.md`。1600 rps 内未观测到拐点；更高压测速率、更大库存或更慢存储下的行为尚未测试。

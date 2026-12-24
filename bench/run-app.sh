@@ -24,8 +24,15 @@ export DB_URL REDIS_DATABASE SERVER_PORT MANAGEMENT_PORT
 POOL_SIZE=${POOL_SIZE:-16}
 HEAP=${HEAP:-1g}
 JFR=${JFR:-}
+# Record the artifact at launch so rebuilding target/ during a round cannot change its identity.
+JAR_SHA=$(python3 -c 'import hashlib, sys
+h = hashlib.sha256()
+with open(sys.argv[1], "rb") as jar:
+    for block in iter(lambda: jar.read(1024 * 1024), b""):
+        h.update(block)
+print(h.hexdigest())' "$JAR")
 # The dev profile keeps the demo login codes; the overrides isolate everything it would share with dev.
-exec java -Xms"$HEAP" -Xmx"$HEAP" ${JFR:+"-XX:StartFlightRecording=filename=$JFR,settings=profile"} \
+exec java -Dcampuslife.bench.jarSha256="$JAR_SHA" -Xms"$HEAP" -Xmx"$HEAP" ${JFR:+"-XX:StartFlightRecording=filename=$JFR,settings=profile"} \
   -jar "$JAR" \
   --spring.profiles.active=dev \
   --app.redis-prefix=campuslife:bench: \
