@@ -44,8 +44,12 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Verify browser scenarios with runner Chrome
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
+        run: |
+          google-chrome --version
+          npm run test:e2e
       - name: Summarize verification results
         if: always()
         run: python3 scripts/test-summary.py >> "$GITHUB_STEP_SUMMARY"
@@ -57,4 +61,4 @@ jobs:
             target/surefire-reports/
             target/failsafe-reports/
             target/site/jacoco/
-            target/browser-tests/
+            target/browser-tests/results.json
