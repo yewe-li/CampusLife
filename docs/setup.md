@@ -129,9 +129,9 @@ Windows PowerShell 5.1 没有 `-MaskInput`，可通过 VS Code `.env` 运行，�
 | 单元测试结果 | `target/surefire-reports/` |
 | 集成测试结果 | `target/failsafe-reports/` |
 | verify 后的覆盖率 | `target/site/jacoco/index.html` |
-| 可执行 JAR | `target/campuslife-1.1.0.jar` |
+| 可执行 JAR | `target/campuslife-1.1.1.jar` |
 
-打包后，在已设置连接环境变量的终端使用 `java -jar target/campuslife-1.1.0.jar --spring.profiles.active=dev`。运行前停止占用 8080/8081 的其他开发实例，不要同时从 VS Code 和命令行重复启动。
+打包后，在已设置连接环境变量的终端使用 `java -jar target/campuslife-1.1.1.jar --spring.profiles.active=dev`。运行前停止占用 8080/8081 的其他开发实例，不要同时从 VS Code 和命令行重复启动。
 
 ## 6. 可选：真实浏览器流程检查
 

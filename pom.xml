@@ -9,7 +9,7 @@
   </parent>
   <groupId>com.campuslife</groupId>
   <artifactId>campuslife</artifactId>
-  <version>1.1.0</version>
+  <version>1.1.1</version>
   <name>CampusLife</name>
   <description>Campus offers and transactional voucher claiming</description>
   <properties>
