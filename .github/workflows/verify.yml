@@ -1,5 +1,9 @@
 name: Verify CampusLife
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
 permissions:
   contents: read
 jobs:
@@ -26,21 +30,30 @@ jobs:
       DB_USER: root
       DB_PASSWORD: ci-local-only
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
       - run: mvn -B -ntp -itr -Pintegration verify
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - name: Verify browser scenarios with runner Chrome
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
+        run: |
+          google-chrome --version
+          npm run test:e2e
+      - name: Summarize verification results
+        if: always()
+        run: python3 scripts/test-summary.py >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: test-reports
@@ -48,4 +61,4 @@ jobs:
             target/surefire-reports/
             target/failsafe-reports/
             target/site/jacoco/
-            target/browser-tests/
+            target/browser-tests/results.json
