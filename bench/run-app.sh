@@ -5,7 +5,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
-JAR=target/campuslife-1.1.0.jar
+JAR=target/campuslife-1.1.1.jar
 if [ ! -f "$JAR" ]; then
   echo "Build the jar first: ./mvnw -B -ntp package" >&2
   exit 1

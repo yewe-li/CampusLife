@@ -55,6 +55,7 @@ management:
     tags:
       application: campuslife
 app:
+  version: '@project.version@'
   redis-prefix: 'campuslife:dev:'
   auth:
     dev-code-enabled: false

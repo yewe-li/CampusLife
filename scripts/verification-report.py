@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import platform
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -39,8 +40,10 @@ report = {'generated_at':datetime.datetime.now(datetime.timezone.utc).isoformat(
           'command':args.command, 'source_sha256':fingerprint.hexdigest(),
           'suite_counts':{kind:sum(s['tests'] for s in group) for kind,group in reports.items()},
           'suites':reports,'coverage':coverage,
-          'scope':'Local MySQL 8.4.11 / Redis 8.10.2; no H2 substitutes; GitHub CI not executed'}
-output = ROOT/'docs/evidence/maven-verify.json'
+          'scope':'Maven unit and integration reports only; excludes browser scenarios',
+          'github_run_id':os.environ.get('GITHUB_RUN_ID'),
+          'github_sha':os.environ.get('GITHUB_SHA')}
+output = ROOT/'target/evidence/maven-verify.json'
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps({'suite_counts':report['suite_counts'],'coverage':coverage,'report':str(output)},indent=2))

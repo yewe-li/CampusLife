@@ -555,4 +555,4 @@ sh scripts/dev.sh test
 
 **答案提示：** ①统一使用整数分；②拆开接口、业务、数据访问职责；③sessionStorage 的 token 不会由地址栏自动附上，页面代码才会添加 Bearer 头；④MySQL 保存业务事实，Redis 保存验证码、会话、缓存，Java 进程重启不会删除数据库；⑤认证与权限分开，还需检查归属；⑥不能，必须有数据库唯一约束；⑦防超发、防重复、保证扣库存与写记录一起成功或失败；⑧不能，并发旧读回填和删除失败都有窗口；⑨分别用于请求排查、身份验证、识别一条领取记录；⑩分别避免其他商户使用、过期使用、重复使用；当前规则保留已发出的有效权益，店铺下线或活动关闭不影响其核销。
 
-进一步阅读：[运行说明](../README.md)、[架构与取舍](architecture.md)、[实际验证记录](verification.md)。等你能回答以上问题后，再读 [面试讲解](interview.md) 和 [简历表述](resume.md)。
+进一步阅读：[运行说明](../README.md)、[架构与取舍](architecture.md)、[实际验证记录](verification.md)。还可以用[五分钟演示](walkthrough.md)和[设计问答](design-questions.md)核对自己的理解。
