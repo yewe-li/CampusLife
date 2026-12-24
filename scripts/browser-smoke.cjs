@@ -365,20 +365,49 @@ async function safeFailureScreenshot() {
       assert.equal(await west.locator("#redemption-code").inputValue(), "");
     });
 
-    await scenario("OpenAPI declares bearer authentication for all eight protected operations", async () => {
+    await scenario("OpenAPI matches the public and bearer-protected API contract", async () => {
       step("read same-origin OpenAPI metadata without credentials");
       const response = await student.context().request.get(origin + "/v3/api-docs", { maxRedirects: 0 });
       assert.equal(response.status(), 200);
       const spec = await response.json();
-      const protectedOperations = [["/api/auth/me", "get"], ["/api/auth/logout", "post"],
-        ["/api/shops/{id}", "patch"], ["/api/vouchers/{id}/claims", "post"],
-        ["/api/me/vouchers", "get"], ["/api/merchant/shops", "get"],
-        ["/api/merchant/shops/{id}", "get"], ["/api/merchant/vouchers/redemptions", "post"]];
-      for (const [apiPath, method] of protectedOperations) {
-        assert.ok(spec.paths[apiPath]?.[method]?.security?.some((requirement) => Array.isArray(requirement.bearerAuth)),
-          "A protected operation is missing its bearer requirement");
+      step("check bearer scheme");
+      const bearer = spec.components.securitySchemes.bearerAuth;
+      assert.equal(bearer.type, "http");
+      assert.equal(bearer.scheme, "bearer");
+      const expected = new Map([
+        ["POST /api/auth/code", "public"],
+        ["POST /api/auth/login", "public"],
+        ["GET /api/shops", "public"],
+        ["GET /api/shops/{id}", "public"],
+        ["GET /api/shops/{shopId}/vouchers", "public"],
+        ["GET /api/auth/me", "bearer"],
+        ["POST /api/auth/logout", "bearer"],
+        ["GET /api/merchant/shops", "bearer"],
+        ["GET /api/merchant/shops/{id}", "bearer"],
+        ["PATCH /api/shops/{id}", "bearer"],
+        ["POST /api/merchant/shops/{shopId}/vouchers", "bearer"],
+        ["POST /api/vouchers/{id}/claims", "bearer"],
+        ["GET /api/me/vouchers", "bearer"],
+        ["POST /api/merchant/vouchers/redemptions", "bearer"]
+      ]);
+      for (const [apiPath, operations] of Object.entries(spec.paths)) {
+        if (!apiPath.startsWith("/api/")) continue;
+        for (const method of ["get", "post", "put", "patch", "delete", "head", "options", "trace"]) {
+          if (!operations[method]) continue;
+          const key = method.toUpperCase() + " " + apiPath;
+          step("classify " + key);
+          assert.ok(expected.has(key));
+          const policy = expected.get(key);
+          step("expected " + policy + " access for " + key);
+          // An empty security alternative would also allow anonymous access.
+          const security = operations[method].security ?? spec.security ?? [];
+          assert.deepEqual(security, policy === "public" ? [] : [{ bearerAuth: [] }]);
+          expected.delete(key);
+        }
       }
-      assert.equal(spec.components.securitySchemes.bearerAuth.scheme, "bearer");
+      step("missing OpenAPI operations: " + [...expected.keys()].join(", "));
+      assert.equal(expected.size, 0);
+      step("check fixture network isolation");
       assert.equal(externalRequests.length, 0, "Unexpected non-fixture network request");
     });
     report.passed = true;
