@@ -1,13 +1,15 @@
 # CampusLife · Spring Boot 校园抢券实战
 
 [![构建与测试](https://github.com/yewe-li/CampusLife/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/yewe-li/CampusLife/actions/workflows/verify.yml)
-[快速启动](#在本机运行) · [并发测试源码](src/test/java/com/campuslife/voucher/VoucherIT.java) · [23 轮 k6 压测](docs/benchmark.md) · [从零读代码](docs/learning-guide.md)
+[快速启动](#在本机运行) · [五分钟演示](docs/walkthrough.md) · [并发测试源码](src/test/java/com/campuslife/voucher/VoucherIT.java) · [23 轮 k6 压测](docs/benchmark.md) · [从零读代码](docs/learning-guide.md)
 
 **64 人抢 20 张券，怎么证明只发出了 20 张？** CampusLife 用 Java 21、Spring Boot 3、MyBatis、MySQL 和 Redis 实现从找店、领券到商户核销的完整流程。你可以在浏览器里走一遍，也可以直接读测试，看数据库里最后留下了什么。
 
 A runnable Spring Boot project for exploring concurrent coupon claims, transaction rollback and one-time redemption with real MySQL and Redis.
 
 ![CampusLife 首页，可按店名、商品、校区和预算查找校园周边店铺](docs/images/discover.png)
+
+想先看后端的行为，可以直接打开[最近的验证记录](docs/verification.md)。只想核对历史压测数字，在仓库根目录运行 `python3 -B bench/check_baseline.py` 即可，无需启动应用或连接数据库。
 
 ## 在本机运行
 
@@ -50,6 +52,13 @@ docker compose up --build -d
 
 一个容易漏掉的细节是**扣库存失败后为什么还要查一次领取记录**。同一用户的两个请求都可能通过第一次查重。如果第一个请求刚好拿走最后一张，第二个请求等到行锁释放时，库存已经为 0。此时再查一次，才能把「你已经领到」和「别人领完了」区分开。详见 [READ COMMITTED 下的处理](src/main/java/com/campuslife/voucher/VoucherClaimTransaction.java) 和 [事务时序图](docs/architecture.md#领券事务与并发规则)。
 
+### 两个容易被成功响应掩盖的问题
+
+| 问题 | 在独立测试环境里观察到了什么 | 复核 |
+| --- | --- | --- |
+| 同一人抢最后一张，第二次该提示什么？ | 在两个事务的固定交错中，RC 与 RR 的条件更新都只影响 0 行，二次普通查询却分别看到 1 条、0 条记录。 | [三组 MySQL 对照](src/test/java/com/campuslife/voucher/LastVoucherVisibilityIT.java) |
+| 改价提交并删除缓存，旧价还会回来吗？ | 两个服务实例共享 Redis，延迟返回的 18 元旧读在删除后回填。此时商户读是 20 元，公开读仍是 18 元。这个窗口仍然存在。 | [Redis 回填实验](src/test/java/com/campuslife/shop/LateCacheFillIT.java) |
+
 ### 一张热点券与 50 张分散券
 
 在 2026 年 11 月的单机对照实验中，目标速率同为 1,600 请求/秒、持续 30 秒。单张热点券的 MySQL 行锁等待计数增加了 694 次，分散到 50 张券时增加了 0 次。两组都达到预设标准，测试范围内没有测到容量上限。这个结果只描述该机器和配置下的观察。
@@ -62,7 +71,7 @@ docker compose up --build -d
 - [店铺缓存与乐观锁](src/main/java/com/campuslife/shop/ShopService.java)　同一进程合并对同一家店的并发回源请求。修改时校验版本，提交后删除详情缓存。
 - [到店核销](src/main/java/com/campuslife/voucher/VoucherRedemptionService.java)　取得行锁后再读时间，核对有效期和商户归属，避免等待期间过期的券被核销。
 
-[架构与取舍](docs/architecture.md) · [本地验证记录](docs/verification.md) · [各模块的学习顺序](docs/learning-guide.md)
+[架构与取舍](docs/architecture.md) · [设计问答](docs/design-questions.md) · [本地验证记录](docs/verification.md) · [各模块的学习顺序](docs/learning-guide.md)
 
 <details>
 <summary>展开 HTTP 接口清单</summary>
@@ -88,7 +97,7 @@ docker compose up --build -d
 
 ## 测试与打包
 
-本地发布前验证通过了 70 项单元测试、40 项集成测试和 12 个浏览器场景。远端结果见 [GitHub Actions](https://github.com/yewe-li/CampusLife/actions/workflows/verify.yml)。
+[并发实验分支验证](https://github.com/yewe-li/CampusLife/actions/runs/51644901847)通过 70 项单元测试、44 项集成测试和 12 个浏览器场景。远端结果见 [GitHub Actions](https://github.com/yewe-li/CampusLife/actions/workflows/verify.yml)。
 
 ```sh
 ./mvnw test                    # 单元测试，无需 .env / MySQL / Redis
@@ -98,9 +107,15 @@ sh scripts/dev.sh test         # 真实 HTTP / MySQL / Redis 集成验证
 npm run test:e2e
 ```
 
-集成测试会重置专用的 `campuslife_test` 数据库和 Redis DB 1 下的 `campuslife:test:` 前缀。测试保护在 Flyway 前验证连接目标；不要在测试库保存有价值的数据。报告目录为 `target/surefire-reports/`、`target/failsafe-reports/` 和 `target/site/jacoco/`，可执行包为 `target/campuslife-1.1.0.jar`。
+集成测试会重置专用的 `campuslife_test` 数据库和 Redis DB 1 下的 `campuslife:test:` 前缀。测试保护在 Flyway 前验证连接目标；不要在测试库保存有价值的数据。报告目录为 `target/surefire-reports/`、`target/failsafe-reports/` 和 `target/site/jacoco/`，可执行包为 `target/campuslife-1.1.1.jar`。
 
 可选 Playwright 浏览器检查使用独立测试应用和真实 MySQL/Redis，覆盖页面业务流程；运行方法与清理范围见 [运行指南](docs/setup.md)。不要与 Maven 集成测试并行执行，因为两者使用同一个专用测试库。
+
+## 如何追踪一次改动
+
+- [商户发布接口漏检 #1](https://github.com/yewe-li/CampusLife/issues/1) → [完整访问声明检查 #2](https://github.com/yewe-li/CampusLife/pull/2)
+- [并发可见性问题 #3](https://github.com/yewe-li/CampusLife/issues/3) → [两个可重复的实验 #5](https://github.com/yewe-li/CampusLife/pull/5)
+- [历史压测如何复算 #4](https://github.com/yewe-li/CampusLife/issues/4) → [逐券对账和构建标识 #6](https://github.com/yewe-li/CampusLife/pull/6)
 
 ## 项目边界与来源
 

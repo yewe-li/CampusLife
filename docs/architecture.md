@@ -122,6 +122,8 @@ sequenceDiagram
         T-->>S: 已领取或售罄
         S-->>C: 409
     else 插入失败
+        T->>D: INSERT 领取记录
+        D-->>T: 写入异常
         T->>D: ROLLBACK
         T-->>S: 异常
         opt 重复键异常
@@ -135,7 +137,7 @@ sequenceDiagram
 
 领取前查重提供清晰提示，数据库唯一约束处理并发漏网请求。扣库存返回 0 时再查一次当前用户是否已领，READ_COMMITTED 使该查询能看到刚刚提交的并发领取，帮助区分“本人已经成功”和“确实售罄”。
 
-事务放在单独 Spring Bean，是为了让代理事务边界真实生效，并让 `VoucherService` 在事务已经回滚后处理 `DuplicateKeyException`。只有回滚后确实存在当前 user_id/voucher_id 记录，才映射为 `ALREADY_CLAIMED`；随机订单 ID 或核销码碰撞不能冒充重复领取。
+当前调用链的外层没有开启事务。独立 Spring Bean 经代理调用，默认 REQUIRED 在这里开启事务，让 `VoucherService` 在事务已经回滚后处理 `DuplicateKeyException`。只有回滚后确实存在当前 user_id/voucher_id 记录，才映射为 `ALREADY_CLAIMED`；随机订单 ID 或核销码碰撞不能冒充重复领取。
 
 事务提交成功后才返回成功。客户端若在提交后断网，可能不知道结果，应重新查询自己的券；若店铺和活动仍满足条件，再次领取会得到重复领取响应，当前没有额外的客户端幂等键协议。领取结果在 MySQL 中持久保存，店铺后续下线也不删除历史权益。商户下线与领券并发时，没有承诺跨事务的瞬时撤销规则。
 

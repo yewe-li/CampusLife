@@ -1,4 +1,21 @@
-# 本地验证记录
+# 验证记录与覆盖范围
+
+## 先核对版本，再读数字
+
+| 证据 | 可以核实什么 | 边界 |
+| --- | --- | --- |
+| [PR #2](https://github.com/yewe-li/CampusLife/pull/2) · [CI](https://github.com/yewe-li/CampusLife/actions/runs/51644868622) | 14 个业务操作的 OpenAPI 访问声明，5 个公开、9 个 Bearer | 声明检查不执行授权。实际发券权限见 [VoucherIT](../src/test/java/com/campuslife/voucher/VoucherIT.java)。 |
+| [PR #5](https://github.com/yewe-li/CampusLife/pull/5) · [CI](https://github.com/yewe-li/CampusLife/actions/runs/51644901847) | 70 项单测、44 项集成测试、12 个浏览器场景。新增 3 组最后一张券对照与 1 组迟到回填 | 固定先后顺序，不能估计线上发生概率或锁等待时间。 |
+| [PR #6](https://github.com/yewe-li/CampusLife/pull/6) · [离线复算](benchmark.md) | 核对历史 23 轮请求计数和逐券库存 | 未重跑 k6，2026 年 11 月的数据不代表当前版本性能。 |
+
+两套冒烟检查共用 [API 访问清单](../scripts/api-access.json)。浏览器场景同时核对新增和缺失操作、OpenAPI 版本。独立的 HTTP 冒烟脚本会写入演示数据，不属于上述浏览器运行。
+
+后续结果见 [Actions](https://github.com/yewe-li/CampusLife/actions/workflows/verify.yml) 中对应提交的运行摘要。历史 JSON 原样保存在 [evidence](evidence)。下方 68/38、70/40 等数字只对应小节注明的版本。报告缺失时先看失败步骤，不能将未运行的检查视为通过。
+
+### 一次实际的 CI 故障
+
+2026-12-14 的 [构建 #2](https://github.com/yewe-li/CampusLife/actions/runs/49234978547/job/151467570540#step:5:11) 在 Wrapper 下载 Maven 3.9.16 时失败，尚未运行 Java 测试。[02af506](https://github.com/yewe-li/CampusLife/commit/02af50635e15cd33795a89be4a2c93288b6afd32) 将 CI 改为使用运行器中的 Maven，随后 [main](https://github.com/yewe-li/CampusLife/actions/runs/49235210825) 和 [v1.1.0 标签](https://github.com/yewe-li/CampusLife/actions/runs/49235566166) 均通过。日志能定位下载失败，不能确认具体网络原因。本地和 Docker 构建仍可使用 Wrapper。
+
 
 ## 2026-12-14 · v1.1.0 发布前验证
 
@@ -27,9 +44,9 @@
 
 因本机 MySQL/Redis 已占用 3306/6379，验证时用临时 override 将宿主端口映射为 13306/16379，仓库 compose 文件未改端口。容器使用 dev profile 与虚构演示数据；同机虚拟机结果不作为生产部署或吞吐依据。验证后已 `docker compose down` 并停止 Colima。
 
-**同日正式压测**：跑前在 [docs/benchmark.md](benchmark.md) 预注册 H1–H5 与达标线（P99 ≤ 200 ms、错误+丢弃 ≤ 0.1%、数据核对通过），随后执行 S1 抢购瞬间 ×3、S2a/S2b 速率矩阵各 6 档（100–1600 rps × 30 s）、连接池 8/32 对比 ×8，共 23 轮全部通过 `verify`。S1 每轮恰好 1000 条入库；1600 rps 内未观测到拐点，P99 ≤ 2.3 ms。H2（热点拐点 400–800 rps）与 H4 的池 8 排队预测被证伪，H1 支持、H3/H5 部分支持，逐条依据与执行偏差见报告。AC 供电、同机压测、无 binlog 等局限已在报告注明，不构成生产容量结论。
+**历史压测。** 23 轮均通过对账。单热点券、池 16、1600 RPS 档的 P99 约 2.3 ms，100 RPS 档约 5.8 ms。未观测到容量拐点，也不能用每秒采样排除短暂排队。原始记录、预测与局限见[实验报告](benchmark.md)。
 
-**2026-11-18 代码审查收口后的最新全量回归**：修复 `bench/run_matrix.py` 边界 token 余量校验、移除 `claim-rate.js` 外网 CDN 依赖并校准报告表述后，在本机真实 MySQL 8.4 + Redis 环境下重新运行完整后端与浏览器回归：
+**2026-11-18 代码审查收口时的全量回归**：修复 `bench/run_matrix.py` 边界 token 余量校验、移除 `claim-rate.js` 外网 CDN 依赖并校准报告表述后，在本机真实 MySQL 8.4 + Redis 环境下重新运行完整后端与浏览器回归：
 
 - **`sh scripts/dev.sh test`**：**70 项单元测试 + 40 项真实服务集成测试全部通过**（含店铺详情并发缓存 Singleflight 合并测试、过期券 `EXPIRED` 状态展示测试、`POST /api/merchant/shops/{shopId}/vouchers` 发布活动权限与事务测试；0 失败、0 跳过）；JaCoCo 主代码行覆盖 **472/511 = 92.37%**，分支覆盖 **182/220 = 82.73%**。
 - **`PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`**：**12/12 个浏览器端到端场景全部通过**（含 OpenAPI 8 个受保护接口鉴权声明检查、权限隔离、响应注入与退出竞态检查）。
@@ -69,7 +86,7 @@ macOS / Apple Silicon arm64，Temurin Java 21.0.12.1，Maven 3.9.16，MySQL 8.4.
 
 原始报告在 `target/surefire-reports/`、`target/failsafe-reports/`、`target/site/jacoco/`，完整日志在 `work/logs/campuslife/verify-final-20261003.log`；这些原始产物不提交 Git。
 
-## 真实浏览器流程
+### 当时的真实浏览器流程
 
 Playwright 1.62.1，独立 Chrome 154.0.8037.92 无头实例，桌面视口 1440×1080。复用已安装浏览器程序，新建隔离上下文，不读取日常浏览器资料或其他标签页。Python 驱动临时启动 `BrowserTestApplication`，只使用受保护的专用测试库与 Redis 测试命名空间。
 
@@ -92,7 +109,7 @@ Playwright 1.62.1，独立 Chrome 154.0.8037.92 无头实例，桌面视口 1440
 
 证据：[脱敏浏览器报告](evidence/browser-tests.json)；截图：[发现好店](images/discover.png)、[商户工作台](images/merchant.png)。截图已逐张检查，没有测试凭据或个人核销码。原始产物在 `target/browser-tests/`；测试结束已关闭自建浏览器和 Java 进程，共享 MySQL/Redis 服务保留。
 
-## 干净源码与发布准备
+### 当时的干净源码与发布准备
 
 从公开文件建立临时副本，不复制 `.env`、`target`、本机工作记录或 `node_modules`，并移除进程中的数据库凭据变量。执行 `./mvnw -B -ntp package`：**68 项单元测试通过，可执行 JAR 打包成功**。副本中的 `pom.xml` 与 `src/` 摘要和完整验证版本一致。此验证复用了用户 Maven 依赖缓存，不等于首次空缓存下载或 Windows 构建验证。
 
@@ -100,7 +117,7 @@ Maven Wrapper 固定 3.9.16，已实际下载、按配置校验并运行。证�
 
 文档使用相对路径，VS Code 使用 `${workspaceFolder}`；`.env`、本机工作记录、构建产物、日志和 npm 依赖被忽略。公开候选文件已检查本机凭据值、个人路径及本地链接，未发现凭据泄露；这不替代未来提交前的检查。
 
-2026-10-03 已推送到 [yewe-li/CampusLife](https://github.com/yewe-li/CampusLife)，当前仓库为私有。首次 [GitHub Actions](https://github.com/yewe-li/CampusLife/actions/runs/37134329039) **完成且全部通过：68 项单元测试、38 项真实服务集成测试、12 个浏览器场景**。远端使用 Ubuntu runner、Java 21、MySQL 8.4 / Redis 8 服务容器和 Playwright Chromium，成功上传测试报告。见 [脱敏远端验证记录](evidence/github-ci.json)。
+2026-10-03 已推送到 [yewe-li/CampusLife](https://github.com/yewe-li/CampusLife)，首次发布时为私有，后来已公开。首次 [GitHub Actions](https://github.com/yewe-li/CampusLife/actions/runs/37134329039) **完成且全部通过：68 项单元测试、38 项真实服务集成测试、12 个浏览器场景**。远端使用 Ubuntu runner、Java 21、MySQL 8.4 / Redis 8 服务容器和 Playwright Chromium，成功上传测试报告。见 [脱敏远端验证记录](evidence/github-ci.json)。
 
 这次 CI 对应首次代码提交 `dc6482be48ac81ebfaffdd90397adf192070862a`，与上述本地验证的源码摘要一致。后续文档提交只补充发布与验证记录。本地证据中“GitHub CI not executed”描述的是生成该报告时的状态，远端结果单独记录。没有云部署、真实用户或商业效果数据。
 
@@ -108,7 +125,7 @@ Maven Wrapper 固定 3.9.16，已实际下载、按配置校验并运行。证�
 
 当时在 VS Code 的 `CampusLife (dev)` 配置启动应用，业务端口 8080、管理端口 8081，健康检查 `UP`；手动重启后，演示领取记录、库存及登录后查询保持一致。见 [历史持久化记录](evidence/persistence.json)。这不是 2026-10-03 新版本的重新启动记录。
 
-当时 `http-smoke.py` 通过 16 项检查，含静态页、OpenAPI、原有 5 个受保护操作、真实登录/领取/查询/退出，以及缓存预热后 200 次公开详情读取。见 [历史 HTTP 报告](evidence/http-smoke.json)。当前脚本的认证元数据检查已扩为 8 个操作，本轮由浏览器测试重新验证这 8 个声明，没有重跑整个旧脚本。
+当时 `http-smoke.py` 通过 16 项检查，含静态页、OpenAPI、原有 5 个受保护操作、真实登录/领取/查询/退出，以及缓存预热后 200 次公开详情读取。见 [历史 HTTP 报告](evidence/http-smoke.json)。随后 10 月版浏览器场景检查了 8 个受保护操作。此处只保留当时结果。
 
 旧读取样本使用 Python urllib、16 线程、本机回环和 VS Code 调试模式，P50 14.22 ms、P95 18.88 ms，仅为单次冒烟样本，不能作为生产 QPS、容量上限或优化提升比例。
 
