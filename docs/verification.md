@@ -131,6 +131,10 @@ Maven Wrapper 固定 3.9.16，已实际下载、按配置校验并运行。证�
 
 ## 复现与限制
 
+新生成的 Maven、HTTP 冒烟和持久化报告写入 `target/evidence/`，不会覆盖上文引用的历史文件。先清理旧的构建输出或在干净副本跑完整验证，避免混入不同版本的 XML。请在改动源码前生成报告。摘要包含当前 pom.xml 和 src 目录的指纹，不能追溯一次未保存快照的历史运行。
+
+CI 在 Maven 验证通过后生成 `maven-verify.json`，写入运行 ID 和实际检出的 SHA。PR 的 SHA 可能是 GitHub 临时合并提交。浏览器结果单独放在 `browser-tests/results.json`，两份可在对应运行的 test-reports 附件里核对。未完成的步骤可能没有报告。
+
 先按 [运行指南](setup.md) 配置服务和本地连接信息：
 
 ```sh

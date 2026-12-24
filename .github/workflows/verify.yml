@@ -41,6 +41,8 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B -ntp -itr -Pintegration verify
+      - name: Record Maven suites, coverage and source fingerprint
+        run: python3 -B scripts/verification-report.py --command "mvn -B -ntp -itr -Pintegration verify"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -60,7 +62,6 @@ jobs:
         with:
           name: test-reports
           path: |
-            target/surefire-reports/
-            target/failsafe-reports/
+            target/evidence/maven-verify.json
             target/site/jacoco/
             target/browser-tests/results.json

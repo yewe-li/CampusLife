@@ -85,9 +85,9 @@ def main():
         'warm_read_sample': {'requests':200,'workers':16,'successes':200,
                             'elapsed_seconds':round(elapsed,4),'requests_per_second':round(200/elapsed,2),
                             'p50_ms':round(timings[99],2),'p95_ms':round(timings[math.ceil(200*0.95)-1],2),
-                            'method':'Python urllib, loopback, Java debug session, warmed cache; one sample; not a capacity estimate'}
+                            'method':'Python urllib, loopback, warmed cache; one sample; not a capacity estimate'}
     }
-    output = ROOT/'docs/evidence/http-smoke.json'
+    output = ROOT/'target/evidence/http-smoke.json'
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')
     print(f'Passed {len(RESULTS)} checks; sanitized report: {output}')

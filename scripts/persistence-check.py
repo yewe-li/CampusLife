@@ -32,24 +32,27 @@ if sys.argv[1] == 'before':
     print('Saved one development claim snapshot; no secrets or redemption code included.')
 elif sys.argv[1] == 'after':
     before = json.loads(snapshot.read_text())
-    assert rows[0] == before['order_id'] and int(rows[1]) == before['stock']
+    if rows[0] != before['order_id'] or int(rows[1]) != before['stock']:
+        raise SystemExit('Claim or stock changed between snapshots')
     spec = importlib.util.spec_from_file_location('smoke', ROOT/'scripts/http-smoke.py')
     smoke = importlib.util.module_from_spec(spec); spec.loader.exec_module(smoke)
     status, issued, _, _ = smoke.request('/api/auth/code','POST',{'phone':'13800000001'})
-    assert status == 200
+    if status != 200: raise SystemExit("Demo authentication failed")
     status, logged, _, _ = smoke.request('/api/auth/login','POST',{'phone':'13800000001','code':issued['data']['code']})
-    assert status == 200
+    if status != 200: raise SystemExit("Demo authentication failed")
     token = logged['data']['token']
     try:
         status, mine, _, _ = smoke.request('/api/me/vouchers', token=token)
-        assert status == 200 and any(item['id'] == rows[0] for item in mine['data']['items'])
+        if status != 200 or not any(item['id'] == rows[0] for item in mine['data']['items']):
+            raise SystemExit('Claim missing from authenticated history')
     finally:
         smoke.request('/api/auth/logout','POST',token=token)
     result = {'timestamp':datetime.datetime.now(datetime.timezone.utc).isoformat(),
-              'action':'VS Code Java debug restart, then database and authenticated HTTP reads',
+              'action':'Compared two database snapshots and authenticated HTTP history; restart is manual',
               'same_order_after_restart':True,'same_stock_after_restart':True,
               'authenticated_history_after_restart':True}
-    output = ROOT/'docs/evidence/persistence.json'
+    output = ROOT/'target/evidence/persistence.json'
+    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
     snapshot.unlink()
     print('Database and authenticated HTTP history preserved after restart; report: '+str(output))
