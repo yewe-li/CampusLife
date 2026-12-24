@@ -42,14 +42,12 @@ def main():
     check('HTML demonstration page', status == 200 and 'CampusLife' in page)
     status, spec, _, _ = request('/v3/api-docs')
     check('OpenAPI document', status == 200)
-    protected = [('/api/auth/me', 'get'), ('/api/auth/logout', 'post'),
-                 ('/api/shops/{id}', 'patch'), ('/api/vouchers/{id}/claims', 'post'),
-                 ('/api/me/vouchers', 'get'), ('/api/merchant/shops', 'get'),
-                 ('/api/merchant/shops/{id}', 'get'),
-                 ('/api/merchant/vouchers/redemptions', 'post')]
-    check('Swagger bearer requirements on all protected operations', all(
-        {'bearerAuth': []} in spec['paths'][path][method].get('security', [])
-        for path, method in protected))
+    access = json.loads((ROOT / 'scripts/api-access.json').read_text())
+    for key, policy in access.items():
+        method, path = key.split()
+        operation = spec['paths'][path][method.lower()]
+        expected = [{'bearerAuth': []}] if policy == 'bearer' else []
+        check('OpenAPI access: ' + key, operation.get('security', spec.get('security', [])) == expected)
     check('Unsupported HTTP method is 405', request('/api/shops', 'DELETE')[0] == 405)
     check('Unsupported body type is 415', request('/api/auth/code', 'POST', {}, content_type='text/plain')[0] == 415)
     status, shops, _, _ = request('/api/shops?page=1&size=10')

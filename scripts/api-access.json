@@ -1,0 +1,16 @@
+{
+  "POST /api/auth/code": "public",
+  "POST /api/auth/login": "public",
+  "GET /api/shops": "public",
+  "GET /api/shops/{id}": "public",
+  "GET /api/shops/{shopId}/vouchers": "public",
+  "GET /api/auth/me": "bearer",
+  "POST /api/auth/logout": "bearer",
+  "GET /api/merchant/shops": "bearer",
+  "GET /api/merchant/shops/{id}": "bearer",
+  "PATCH /api/shops/{id}": "bearer",
+  "POST /api/merchant/shops/{shopId}/vouchers": "bearer",
+  "POST /api/vouchers/{id}/claims": "bearer",
+  "GET /api/me/vouchers": "bearer",
+  "POST /api/merchant/vouchers/redemptions": "bearer"
+}

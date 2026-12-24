@@ -374,29 +374,16 @@ async function safeFailureScreenshot() {
       const bearer = spec.components.securitySchemes.bearerAuth;
       assert.equal(bearer.type, "http");
       assert.equal(bearer.scheme, "bearer");
-      const expected = new Map([
-        ["POST /api/auth/code", "public"],
-        ["POST /api/auth/login", "public"],
-        ["GET /api/shops", "public"],
-        ["GET /api/shops/{id}", "public"],
-        ["GET /api/shops/{shopId}/vouchers", "public"],
-        ["GET /api/auth/me", "bearer"],
-        ["POST /api/auth/logout", "bearer"],
-        ["GET /api/merchant/shops", "bearer"],
-        ["GET /api/merchant/shops/{id}", "bearer"],
-        ["PATCH /api/shops/{id}", "bearer"],
-        ["POST /api/merchant/shops/{shopId}/vouchers", "bearer"],
-        ["POST /api/vouchers/{id}/claims", "bearer"],
-        ["GET /api/me/vouchers", "bearer"],
-        ["POST /api/merchant/vouchers/redemptions", "bearer"]
-      ]);
+      step("check the advertised API release");
+      assert.equal(spec.info.version, require("../package.json").version);
+      const expected = new Map(Object.entries(require("./api-access.json")));
       for (const [apiPath, operations] of Object.entries(spec.paths)) {
         if (!apiPath.startsWith("/api/")) continue;
         for (const method of ["get", "post", "put", "patch", "delete", "head", "options", "trace"]) {
           if (!operations[method]) continue;
           const key = method.toUpperCase() + " " + apiPath;
           step("classify " + key);
-          assert.ok(expected.has(key));
+          assert.ok(["bearer", "public"].includes(expected.get(key)));
           const policy = expected.get(key);
           step("expected " + policy + " access for " + key);
           // An empty security alternative would also allow anonymous access.

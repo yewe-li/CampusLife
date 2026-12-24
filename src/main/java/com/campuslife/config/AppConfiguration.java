@@ -8,6 +8,7 @@ import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import java.time.Clock;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -32,11 +33,11 @@ public class AppConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    public OpenAPI openAPI() {
+    public OpenAPI openAPI(@Value("${app.version}") String version) {
         return new OpenAPI()
                 .info(new Info()
                         .title("CampusLife API")
-                        .version("1.0.0")
+                        .version(version)
                         .description("校园优惠平台后端接口。金额单位：分；时间标准：UTC。dev 模式使用模拟验证码。"))
                 .components(new Components().addSecuritySchemes("bearerAuth", new SecurityScheme()
                         .type(SecurityScheme.Type.HTTP)
